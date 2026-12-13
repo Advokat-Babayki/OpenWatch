@@ -322,7 +322,7 @@ service UUID отсутствуют.
 ### 2026-12-14. HCI-захват на TECNO KM4 (root, Android 15)
 
 Включён `persist.bluetooth.btsnooplogmode=full`, лог снят с `/data/misc/bluetooth/logs/btsnoop_hci.log`.
-Приложение подключилось к `41:42:C6:40:F0:21`, заряд 59%, прошивка V1.3, проект
+Приложение подключилось к `41:42:C6:**:**:21`, заряд 59%, прошивка V1.3, проект
 `E39B_X8-ZJB_WB[Watch 10 Pro Max]_SStyle1_240x296_HryFine`.
 
 Подтверждённые кадры:
