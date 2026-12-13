@@ -26,11 +26,17 @@ object HryParsers {
         val version = String(payload, offset, versionLength, Charsets.UTF_8)
         offset += versionLength
         if (offset >= payload.size) return DeviceInfo(firmware = version)
-        val projectLength = payload[offset].toInt() and 0xFF
-        offset += 1
-        if (offset + projectLength > payload.size) return DeviceInfo(firmware = version)
-        val project = String(payload, offset, projectLength, Charsets.UTF_8)
-        return DeviceInfo(firmware = version, project = project)
+
+        // Some firmwares put a length byte before the project, some start the project directly.
+        // The captured V1.38 firmware starts with 'E' (0x45), which is not a valid length here.
+        val remaining = payload.size - offset
+        val candidateLength = payload[offset].toInt() and 0xFF
+        val project = if (candidateLength in 1 until remaining) {
+            String(payload, offset + 1, candidateLength, Charsets.UTF_8)
+        } else {
+            String(payload, offset, remaining, Charsets.UTF_8)
+        }
+        return DeviceInfo(firmware = version, project = project.ifBlank { null })
     }
 
     fun watchFaces(payload: ByteArray): WatchFaces? {

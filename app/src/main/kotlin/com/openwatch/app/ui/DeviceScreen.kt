@@ -52,6 +52,7 @@ fun DeviceScreen(
     onReconnect: () -> Unit,
     onDisconnect: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
+    onReadData: () -> Unit,
 ) {
     val connected = state.status == ConnectionStatus.READY
     LazyColumn(
@@ -101,6 +102,11 @@ fun DeviceScreen(
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(stringResource(R.string.reconnect))
+                    }
+                    OutlinedButton(onClick = onReadData, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.read_device_data))
                     }
                     TextButton(
                         onClick = onDisconnect,
@@ -178,7 +184,7 @@ fun DeviceScreen(
         item {
             SectionCard(title = stringResource(R.string.watch_faces)) {
                 if (faces == null) {
-                    EmptyHint(stringResource(R.string.no_features))
+                    EmptyHint(stringResource(R.string.no_faces))
                 } else {
                     Text(
                         text = stringResource(R.string.faces_count, faces.count),

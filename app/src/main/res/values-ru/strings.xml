@@ -50,7 +50,8 @@
     <string name="activity_sync">Синхронизировать активность</string>
     <string name="reconnect">Переподключить</string>
     <string name="device_features">Возможности прошивки</string>
-    <string name="no_features">Возможности ещё не прочитаны.</string>
+    <string name="no_features">Часы не сообщают блок возможностей.</string>
+    <string name="no_faces">Часы не сообщают список циферблатов.</string>
     <string name="feature_count">Включено флагов: %1$d из %2$d</string>
     <string name="privacy_note">Все данные остаются на этом телефоне. В OpenWatch нет облака, телеметрии и рекламы.</string>
     <string name="not_connected_actions">Подключите часы, чтобы использовать действия.</string>
@@ -76,6 +77,8 @@
     <string name="audio_title">Аудиопрофиль</string>
     <string name="audio_hint">Android может направлять звук или звонки на часы, потому что они спарены как Bluetooth-гарнитура. Выключите «Мультимедиа» (и «Звонки», если не нужны) для этих часов в системных настройках Bluetooth. Стороннее приложение не может менять аудиопрофили другого устройства.</string>
     <string name="open_bluetooth_settings">Настройки Bluetooth</string>
+    <string name="read_device_data">Прочитать данные</string>
+    <string name="msg_data_read">Прочитано %1$d из %2$d блоков</string>
 
     <string name="notifications_permission">Доступ к уведомлениям</string>
     <string name="permission_granted">Разрешён</string>
@@ -136,6 +139,7 @@
     <string name="msg_sync_done">Время синхронизировано</string>
     <string name="msg_find_sent">Команда поиска отправлена</string>
     <string name="msg_notification_sent">Тестовое уведомление отправлено</string>
+    <string name="test_notification_text">OpenWatch: тестовое уведомление</string>
     <string name="msg_heart_started">Сенсор пульса запущен</string>
     <string name="msg_heart_stopped">Сенсор пульса остановлен</string>
     <string name="msg_activity_received">Получено %1$d байт данных активности</string>

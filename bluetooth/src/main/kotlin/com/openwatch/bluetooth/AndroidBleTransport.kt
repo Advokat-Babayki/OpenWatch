@@ -87,6 +87,7 @@ class AndroidBleTransport(
     @Volatile private var rxCharacteristic: BluetoothGattCharacteristic? = null
     @Volatile private var txCharacteristic: BluetoothGattCharacteristic? = null
     @Volatile private var ready: CompletableDeferred<Unit>? = null
+    @Volatile private var descriptorWrite: CompletableDeferred<Unit>? = null
     @Volatile private var mtu: Int = 23
     private val terminated = AtomicBoolean(false)
 
@@ -158,11 +159,13 @@ class AndroidBleTransport(
 
         runCatching {
             gatt.setCharacteristicNotification(tx, true)
+            val descriptorWaiter = CompletableDeferred<Unit>()
+            descriptorWrite = descriptorWaiter
             tx.getDescriptor(CCCD)?.let { descriptor ->
                 @Suppress("DEPRECATION")
                 descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-                gatt.writeDescriptor(descriptor)
-            }
+                if (!gatt.writeDescriptor(descriptor)) descriptorWaiter.complete(Unit)
+            } ?: descriptorWaiter.complete(Unit)
         }.onFailure { log(LogEntry.Direction.SYSTEM, "notify setup failed", it.message ?: "") }
 
         if (Build.VERSION.SDK_INT < 34) {
@@ -170,6 +173,7 @@ class AndroidBleTransport(
         }
 
         scope.launch(Dispatchers.IO) {
+            withTimeoutOrNull(1_500) { descriptorWrite?.await() }
             readStandardInfo(gatt)
             eventFlow.tryEmit(TransportEvent.Ready(rx.uuid, tx.uuid, mtu))
             ready?.complete(Unit)
@@ -311,6 +315,18 @@ class AndroidBleTransport(
         override fun onMtuChanged(gatt: BluetoothGatt, newMtu: Int, status: Int) {
             if (status == BluetoothGatt.GATT_SUCCESS) mtu = newMtu
             log(LogEntry.Direction.SYSTEM, "mtu", "$newMtu status=$status")
+        }
+
+        override fun onDescriptorWrite(
+            gatt: BluetoothGatt,
+            descriptor: BluetoothGattDescriptor,
+            status: Int,
+        ) {
+            if (descriptor.uuid == CCCD) {
+                descriptorWrite?.complete(Unit)
+                descriptorWrite = null
+            }
+            log(LogEntry.Direction.SYSTEM, "descriptor write", "${descriptor.uuid} status=$status")
         }
 
         @Deprecated("Deprecated in Java")

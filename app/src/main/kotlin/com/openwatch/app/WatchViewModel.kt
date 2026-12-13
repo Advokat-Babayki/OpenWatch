@@ -156,7 +156,10 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun testNotification() = launchAction(getApplication<Application>().getString(R.string.msg_notification_sent)) {
-        watch.pushNotification(NotificationApp.OTHER.id, "OpenWatch: тестовое уведомление")
+        watch.pushNotification(
+            NotificationApp.OTHER.id,
+            getApplication<Application>().getString(R.string.test_notification_text),
+        )
     }
 
     fun requestActivity() {
@@ -244,6 +247,20 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearLogs() {
         container.clearLogs()
+    }
+
+    fun readDeviceData() {
+        viewModelScope.launch {
+            val results = listOf(
+                watch.readFeatures(),
+                watch.readDeviceInfo(),
+                watch.readWatchFaces(),
+            )
+            val ok = results.count { it is CommandOutcome.Data }
+            _messages.emit(
+                getApplication<Application>().getString(R.string.msg_data_read, ok, results.size),
+            )
+        }
     }
 
     fun buildExportText(): String {

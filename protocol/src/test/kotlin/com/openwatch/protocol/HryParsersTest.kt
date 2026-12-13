@@ -58,6 +58,18 @@ class HryParsersTest {
     }
 
     @Test
+    fun `parses captured V1_3 project with length prefix`() {
+        val payload = Hry.parseHex(
+            "0456312E3338453339425F58382D5A4A425F57425B57617463682031302050726F204D61785D5F" +
+                "535374796C65315F323430783239365F48727946696E65",
+        )
+        val info = HryParsers.deviceInfo(payload)
+        assertNotNull(info)
+        assertEquals("V1.3", info.firmware)
+        assertEquals("E39B_X8-ZJB_WB[Watch 10 Pro Max]_SStyle1_240x296_HryFine", info.project)
+    }
+
+    @Test
     fun `parses watch face block with limits`() {
         val payload = ByteArray(57)
         payload[0] = 5

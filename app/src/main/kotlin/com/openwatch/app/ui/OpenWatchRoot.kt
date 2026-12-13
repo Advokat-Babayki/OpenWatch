@@ -238,6 +238,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                         runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
                         Unit
                     },
+                    onReadData = viewModel::readDeviceData,
                 )
             }
             composable("notifications") {

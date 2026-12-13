@@ -50,7 +50,8 @@
     <string name="activity_sync">Sync activity</string>
     <string name="reconnect">Reconnect</string>
     <string name="device_features">Device capabilities</string>
-    <string name="no_features">Capabilities have not been read yet.</string>
+    <string name="no_features">The watch does not report a capability block.</string>
+    <string name="no_faces">The watch does not report a watch-face list.</string>
     <string name="feature_count">%1$d of %2$d flags enabled</string>
     <string name="privacy_note">All data stays on this phone. OpenWatch has no cloud, telemetry or ads.</string>
     <string name="not_connected_actions">Connect the watch to use actions.</string>
@@ -76,6 +77,8 @@
     <string name="audio_title">Audio profile</string>
     <string name="audio_hint">Android may route media or calls to the watch because it is paired as a Bluetooth headset. Turn off “Media audio” (and “Phone audio” if needed) for this watch in the system Bluetooth settings. A third-party app cannot change another device’s audio profiles.</string>
     <string name="open_bluetooth_settings">Open Bluetooth settings</string>
+    <string name="read_device_data">Read device data</string>
+    <string name="msg_data_read">Read %1$d of %2$d blocks</string>
 
     <string name="notifications_permission">Notification access</string>
     <string name="permission_granted">Granted</string>
@@ -136,6 +139,7 @@
     <string name="msg_sync_done">Time synchronized</string>
     <string name="msg_find_sent">Find-watch command sent</string>
     <string name="msg_notification_sent">Test notification sent</string>
+    <string name="test_notification_text">OpenWatch: test notification</string>
     <string name="msg_heart_started">Heart rate sensor started</string>
     <string name="msg_heart_stopped">Heart rate sensor stopped</string>
     <string name="msg_activity_received">Received %1$d bytes of activity data</string>
