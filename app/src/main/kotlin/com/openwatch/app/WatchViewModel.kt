@@ -1,0 +1,334 @@
+package com.openwatch.app
+
+import android.app.Application
+import android.content.Intent
+import android.media.AudioManager
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.view.KeyEvent
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.openwatch.core.CommandOutcome
+import com.openwatch.core.ConnectionStatus
+import com.openwatch.core.NotificationApp
+import com.openwatch.core.ScannedWatch
+import com.openwatch.core.WatchEvent
+import com.openwatch.core.WatchLanguages
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class WatchViewModel(application: Application) : AndroidViewModel(application) {
+    private val container = (application as OpenWatchApplication).container
+    private val watch = container.watch
+    private val appSettings = container.settings
+
+    val state = watch.state
+    val battery = watch.battery
+    val info = watch.info
+    val features = watch.features
+    val faces = watch.faces
+    val lastSyncAt = watch.lastSyncAt
+    val logs = container.logs
+    val settings = appSettings.settings
+    val seenApps = NotificationInsights.apps
+
+    private val _scanResults = MutableStateFlow<List<ScannedWatch>>(emptyList())
+    val scanResults: StateFlow<List<ScannedWatch>> = _scanResults.asStateFlow()
+
+    private val _scanning = MutableStateFlow(false)
+    val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
+
+    private val _lastHeartRateRaw = MutableStateFlow<String?>(null)
+    val lastHeartRateRaw: StateFlow<String?> = _lastHeartRateRaw.asStateFlow()
+
+    private val _heartRateActive = MutableStateFlow(false)
+    val heartRateActive: StateFlow<Boolean> = _heartRateActive.asStateFlow()
+
+    private val _lastActivityRaw = MutableStateFlow<String?>(null)
+    val lastActivityRaw: StateFlow<String?> = _lastActivityRaw.asStateFlow()
+
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    private var scanJob: Job? = null
+    private var heartJob: Job? = null
+    private var ringtone: Ringtone? = null
+
+    init {
+        viewModelScope.launch {
+            watch.events.collect { event ->
+                when (event) {
+                    is WatchEvent.HeartRateRaw -> _lastHeartRateRaw.value = event.hex
+                    is WatchEvent.ActivityBlock -> _lastActivityRaw.value = event.hex
+                    WatchEvent.FindPhone -> ringPhone()
+                    WatchEvent.MediaNext -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+                    WatchEvent.MediaPrevious -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+                    WatchEvent.MediaPlayPause -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                    else -> Unit
+                }
+            }
+        }
+        viewModelScope.launch {
+            watch.state.collect { current ->
+                if (current.status in setOf(
+                        ConnectionStatus.DISCONNECTED,
+                        ConnectionStatus.FAILED,
+                        ConnectionStatus.PERMISSION_REQUIRED,
+                    )
+                ) {
+                    WatchService.stop(getApplication<Application>())
+                }
+            }
+        }
+        viewModelScope.launch {
+            val saved = appSettings.awaitSettings()
+            if (saved.autoConnect && saved.lastAddress != null &&
+                watch.state.value.status == ConnectionStatus.IDLE
+            ) {
+                runCatching { WatchService.start(getApplication<Application>()) }
+                runCatching { watch.connect(saved.lastAddress, saved.lastName) }
+            }
+        }
+    }
+
+    fun startScan() {
+        scanJob?.cancel()
+        _scanResults.value = emptyList()
+        _scanning.value = true
+        scanJob = viewModelScope.launch {
+            try {
+                container.scanner.scan(12_000).collect { found ->
+                    _scanResults.update { list ->
+                        (list.filterNot { it.address == found.address } + found).sortedByDescending { it.rssi }
+                    }
+                }
+            } catch (error: Exception) {
+                _messages.emit(getApplication<Application>().getString(R.string.msg_scan_failed, error.message ?: ""))
+            } finally {
+                _scanning.value = false
+            }
+        }
+    }
+
+    fun stopScan() {
+        scanJob?.cancel()
+        scanJob = null
+        _scanning.value = false
+    }
+
+    fun connect(found: ScannedWatch) {
+        viewModelScope.launch {
+            appSettings.setLastDevice(found.address, found.name)
+            runCatching { WatchService.start(getApplication<Application>()) }
+            runCatching { watch.connect(found.address, found.name) }
+        }
+    }
+
+    fun reconnect() {
+        viewModelScope.launch {
+            runCatching { WatchService.start(getApplication<Application>()) }
+            runCatching { watch.reconnect() }
+        }
+    }
+
+    fun disconnect() {
+        watch.disconnect()
+        WatchService.stop(getApplication<Application>())
+    }
+
+    fun syncTime() = launchAction(getApplication<Application>().getString(R.string.msg_sync_done)) {
+        watch.syncTime()
+    }
+
+    fun findWatch() = launchAction(getApplication<Application>().getString(R.string.msg_find_sent)) {
+        watch.findWatch()
+    }
+
+    fun testNotification() = launchAction(getApplication<Application>().getString(R.string.msg_notification_sent)) {
+        watch.pushNotification(NotificationApp.OTHER.id, "OpenWatch: тестовое уведомление")
+    }
+
+    fun requestActivity() {
+        viewModelScope.launch {
+            val outcome = runCatching { watch.requestActivity() }
+                .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            if (outcome is CommandOutcome.Data) {
+                _lastActivityRaw.value = outcome.payload.joinToString(" ") { "%02X".format(it) }
+                _messages.emit(
+                    getApplication<Application>().getString(R.string.msg_activity_received, outcome.payload.size),
+                )
+            } else {
+                _messages.emit(describe(outcome, ""))
+            }
+        }
+    }
+
+    fun startHeartRate() {
+        _lastHeartRateRaw.value = null
+        _heartRateActive.value = true
+        launchAction(getApplication<Application>().getString(R.string.msg_heart_started)) {
+            watch.setHeartRateSensor(true)
+        }
+        heartJob?.cancel()
+        heartJob = viewModelScope.launch {
+            delay(30_000)
+            _heartRateActive.value = false
+            runCatching { watch.setHeartRateSensor(false) }
+        }
+    }
+
+    fun stopHeartRate() {
+        heartJob?.cancel()
+        heartJob = null
+        _heartRateActive.value = false
+        launchAction(getApplication<Application>().getString(R.string.msg_heart_stopped)) {
+            watch.setHeartRateSensor(false)
+        }
+    }
+
+    fun applyLanguage(code: Int) {
+        viewModelScope.launch {
+            val outcome = runCatching { watch.setLanguage(code) }
+                .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            if (outcome.isSuccess) appSettings.setLanguage(code)
+            _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.language_saved)))
+        }
+    }
+
+    fun apply24Hour(enabled: Boolean) {
+        viewModelScope.launch {
+            val outcome = runCatching { watch.set24Hour(enabled) }
+                .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            if (outcome.isSuccess) appSettings.set24Hour(enabled)
+            _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.hour_saved)))
+        }
+    }
+
+    fun applyStepGoal(goal: Int) {
+        if (goal !in 100..100_000) {
+            viewModelScope.launch {
+                _messages.emit(getApplication<Application>().getString(R.string.msg_goal_invalid))
+            }
+            return
+        }
+        viewModelScope.launch {
+            val outcome = runCatching { watch.setStepGoal(goal) }
+                .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            if (outcome.isSuccess) appSettings.setStepGoal(goal)
+            _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.goal_saved)))
+        }
+    }
+
+    fun setAutoConnect(enabled: Boolean) {
+        viewModelScope.launch { appSettings.setAutoConnect(enabled) }
+    }
+
+    fun setNotificationsEnabled(enabled: Boolean) {
+        viewModelScope.launch { appSettings.setNotificationsEnabled(enabled) }
+    }
+
+    fun setPackageEnabled(packageName: String, enabled: Boolean) {
+        viewModelScope.launch { appSettings.setPackageEnabled(packageName, enabled) }
+    }
+
+    fun clearLogs() {
+        container.clearLogs()
+    }
+
+    fun buildExportText(): String {
+        val current = state.value
+        val device = info.value
+        val featureBlock = features.value
+        val app = getApplication<Application>()
+        val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+        return buildString {
+            appendLine("OpenWatch ${BuildConfig.VERSION_NAME} diagnostics")
+            appendLine("Generated: ${formatter.format(Date())}")
+            appendLine("Connection: ${current.status} ${current.reason ?: ""}")
+            appendLine("Device: ${device?.name ?: current.deviceName ?: "unknown"}")
+            appendLine("Address: ${maskAddress(current.address ?: device?.address)}")
+            appendLine("Firmware: ${device?.firmware ?: "unknown"}")
+            appendLine("Project: ${device?.project ?: "unknown"}")
+            appendLine("Hardware: ${device?.hardware ?: "unknown"}")
+            appendLine("Serial: ${device?.serial ?: "unknown"}")
+            appendLine("Battery: ${battery.value?.percent ?: "unknown"}")
+            appendLine("Features: ${featureBlock?.enabled?.joinToString(",") ?: "unknown"}")
+            appendLine("Features raw: ${featureBlock?.rawHex ?: "unknown"}")
+            appendLine("Faces: ${faces.value?.count ?: "unknown"}")
+            appendLine("Notifications enabled: ${settings.value.notificationsEnabled}")
+            appendLine("Disabled packages: ${settings.value.disabledPackages.joinToString(",")}")
+            appendLine("Last heart rate raw: ${_lastHeartRateRaw.value ?: "none"}")
+            appendLine("Last activity raw: ${_lastActivityRaw.value ?: "none"}")
+            appendLine("Logs:")
+            logs.value.forEach { entry ->
+                appendLine(
+                    "${formatter.format(Date(entry.timestamp))} ${entry.direction} ${entry.label} ${entry.hex}",
+                )
+            }
+            appendLine("App: ${app.packageName}")
+        }
+    }
+
+    private fun maskAddress(address: String?): String {
+        if (address == null) return "unknown"
+        val parts = address.split(":")
+        if (parts.size < 6) return "unknown"
+        return "${parts[0]}:${parts[1]}:****:****:${parts[4]}:${parts[5]}"
+    }
+
+    private fun launchAction(successText: String, block: suspend () -> CommandOutcome) {
+        viewModelScope.launch {
+            val outcome = runCatching { block() }
+                .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            _messages.emit(describe(outcome, successText))
+        }
+    }
+
+    private fun describe(outcome: CommandOutcome, successText: String): String {
+        val app = getApplication<Application>()
+        return when (outcome) {
+            is CommandOutcome.Acked, is CommandOutcome.Data -> successText
+            CommandOutcome.Timeout -> app.getString(R.string.msg_timeout)
+            CommandOutcome.NotConnected -> app.getString(R.string.msg_not_connected)
+            is CommandOutcome.Failed -> app.getString(R.string.msg_error, outcome.message)
+        }
+    }
+
+    private fun dispatchMediaKey(keyCode: Int) {
+        runCatching {
+            val manager = getApplication<Application>().getSystemService(AudioManager::class.java)
+            manager.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+            manager.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+        }
+    }
+
+    private fun ringPhone() {
+        ringtone?.stop()
+        runCatching {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE) ?: return
+            val tone = RingtoneManager.getRingtone(getApplication(), uri) ?: return
+            ringtone = tone
+            tone.play()
+            viewModelScope.launch {
+                delay(15_000)
+                tone.stop()
+            }
+        }
+    }
+
+    override fun onCleared() {
+        ringtone?.stop()
+        super.onCleared()
+    }
+}

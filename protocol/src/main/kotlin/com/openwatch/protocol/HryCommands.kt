@@ -1,0 +1,117 @@
+package com.openwatch.protocol
+
+import java.time.LocalDateTime
+
+data class AlarmSpec(
+    val year: Int,
+    val month: Int,
+    /** Protocol weekday: Sunday = 1 ... Saturday = 7. */
+    val dayOfWeek: Int,
+    val hour: Int,
+    val minute: Int,
+    val id: Int,
+    val daysMask: Int,
+)
+
+object HryCommands {
+    const val EVERYDAY_MASK = 0x7F
+    const val DAY_SUNDAY = 0x40
+    const val DAY_MONDAY = 0x01
+    const val DAY_TUESDAY = 0x02
+    const val DAY_WEDNESDAY = 0x04
+    const val DAY_THURSDAY = 0x08
+    const val DAY_FRIDAY = 0x10
+    const val DAY_SATURDAY = 0x20
+
+    fun timeSync(dateTime: LocalDateTime): HryFrame =
+        HryFrame(Hry.CMD_SETTINGS, Hry.KEY_TIME, HryTime.encode(dateTime))
+
+    fun findWatch(enabled: Boolean = true): HryFrame =
+        HryFrame(Hry.CMD_SETTINGS, Hry.KEY_FIND_WATCH, byteArrayOf(if (enabled) 1 else 0))
+
+    fun notification(appType: Int, text: String): HryFrame {
+        val textBytes = truncateUtf8(text, 196)
+        val payload = ByteArray(3 + textBytes.size)
+        payload[0] = appType.toByte()
+        textBytes.copyInto(payload, 3)
+        return HryFrame(Hry.CMD_SETTINGS, Hry.KEY_NOTIFICATION, payload)
+    }
+
+    fun incomingCall(active: Boolean, callerName: String = ""): HryFrame {
+        val nameBytes = truncateUtf8(callerName, 64)
+        val payload = ByteArray(2 + nameBytes.size)
+        payload[0] = if (active) 1 else 0
+        nameBytes.copyInto(payload, 2)
+        return HryFrame(Hry.CMD_SETTINGS, Hry.KEY_CALL, payload)
+    }
+
+    fun setLanguage(code: Int): HryFrame =
+        HryFrame(Hry.CMD_SETTINGS, Hry.KEY_LANGUAGE, byteArrayOf(code.toByte()))
+
+    /**
+     * Payload 0x00 selects 24-hour format according to the APK-derived generator.
+     * The Polosmart research claims the opposite; the setting is exposed as experimental.
+     */
+    fun set24Hour(enabled: Boolean): HryFrame =
+        HryFrame(Hry.CMD_SETTINGS, Hry.KEY_HOUR_FORMAT, byteArrayOf(if (enabled) 0 else 1))
+
+    fun setStepGoal(steps: Int): HryFrame {
+        val v = steps.coerceIn(0, 0x7FFFFFFF)
+        return HryFrame(
+            Hry.CMD_SETTINGS,
+            Hry.KEY_STEP_GOAL,
+            byteArrayOf((v ushr 24).toByte(), (v ushr 16).toByte(), (v ushr 8).toByte(), v.toByte()),
+        )
+    }
+
+    fun setHeartRate(enabled: Boolean): HryFrame =
+        HryFrame(Hry.CMD_SETTINGS, Hry.KEY_HEART_RATE, byteArrayOf(if (enabled) 1 else 0))
+
+    fun waterReminder(startHour: Int, endHour: Int, intervalMinutes: Int, daysMask: Int = EVERYDAY_MASK): HryFrame {
+        val bucket = (intervalMinutes / 15).coerceIn(1, 15)
+        return HryFrame(
+            Hry.CMD_SETTINGS,
+            Hry.KEY_WATER,
+            byteArrayOf(
+                0,
+                1,
+                bucket.toByte(),
+                startHour.coerceIn(0, 23).toByte(),
+                endHour.coerceIn(0, 23).toByte(),
+                daysMask.toByte(),
+            ),
+        )
+    }
+
+    fun deleteAllAlarms(): HryFrame = HryFrame(Hry.CMD_SETTINGS, Hry.KEY_ALARM, ByteArray(0))
+
+    fun setAlarms(alarms: List<AlarmSpec>): HryFrame {
+        if (alarms.isEmpty()) return deleteAllAlarms()
+        val payload = ByteArray(alarms.size * 5)
+        alarms.forEachIndexed { index, alarm ->
+            val offset = index * 5
+            payload[offset] = ((((alarm.year - 2000) shl 2) + ((alarm.month and 15) shr 2)) and 0xFF).toByte()
+            payload[offset + 1] =
+                (((alarm.month and 3) shl 6) + (alarm.dayOfWeek shl 1) + (alarm.hour shr 4)).toByte()
+            payload[offset + 2] = (((alarm.hour and 15) shl 4) + (alarm.minute shr 2)).toByte()
+            payload[offset + 3] = (((alarm.minute and 3) shl 6) + (alarm.id shl 3)).toByte()
+            payload[offset + 4] = alarm.daysMask.toByte()
+        }
+        return HryFrame(Hry.CMD_SETTINGS, Hry.KEY_ALARM, payload)
+    }
+
+    fun queryFeatures(): HryFrame = HryFrame(Hry.CMD_FEATURES, 0x00, ByteArray(0))
+    fun queryDeviceInfo(): HryFrame = HryFrame(Hry.CMD_INFO, 0x00, ByteArray(0))
+    fun queryWatchFaces(): HryFrame = HryFrame(Hry.CMD_FACE, 0x01, ByteArray(0))
+    fun queryAlarms(): HryFrame = HryFrame(0x08, 0x00, ByteArray(0))
+    fun querySettings(): HryFrame = HryFrame(0x09, 0x00, ByteArray(0))
+    fun startActivitySync(): HryFrame = HryFrame(Hry.CMD_ACTIVITY, 0x07, ByteArray(0))
+
+    private fun truncateUtf8(text: String, maxBytes: Int): ByteArray {
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        if (bytes.size <= maxBytes) return bytes
+        var end = maxBytes
+        while (end > 0 && (bytes[end].toInt() and 0xC0) == 0x80) end--
+        return bytes.copyOfRange(0, end)
+    }
+}

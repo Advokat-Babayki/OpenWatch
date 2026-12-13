@@ -1,0 +1,356 @@
+package com.openwatch.bluetooth
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
+import android.bluetooth.BluetoothGatt
+import android.bluetooth.BluetoothGattCallback
+import android.bluetooth.BluetoothGattCharacteristic
+import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
+import android.content.Context
+import android.os.Build
+import com.openwatch.core.LogEntry
+import com.openwatch.protocol.FrameLink
+import com.openwatch.protocol.Hry
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+
+sealed interface TransportEvent {
+    data class Log(val entry: LogEntry) : TransportEvent
+    data class Battery(val percent: Int) : TransportEvent
+    data class StandardInfo(
+        val manufacturer: String? = null,
+        val model: String? = null,
+        val firmware: String? = null,
+        val hardware: String? = null,
+        val serial: String? = null,
+    ) : TransportEvent
+    data class Ready(val rx: UUID, val tx: UUID, val mtu: Int) : TransportEvent
+    data class Disconnected(val reason: String) : TransportEvent
+}
+
+class AndroidBleTransport(
+    private val context: Context,
+    private val scope: CoroutineScope,
+) : FrameLink, AutoCloseable {
+    companion object {
+        val NUS_SERVICE: UUID = UUID.fromString("6e400001-b5a3-f393-e0a9-e50e24dcca9f")
+        val NUS_RX: UUID = UUID.fromString("6e400002-b5a3-f393-e0a9-e50e24dcca9f")
+        val NUS_TX: UUID = UUID.fromString("6e400003-b5a3-f393-e0a9-e50e24dcca9f")
+        val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+        val OTA_SERVICE: UUID = UUID.fromString("0000ff00-0000-1000-8000-00805f9b34fb")
+
+        val BATTERY_SERVICE: UUID = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb")
+        val BATTERY_LEVEL: UUID = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")
+        val DEVICE_INFO_SERVICE: UUID = UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb")
+        val MANUFACTURER: UUID = UUID.fromString("00002a29-0000-1000-8000-00805f9b34fb")
+        val MODEL: UUID = UUID.fromString("00002a24-0000-1000-8000-00805f9b34fb")
+        val SERIAL: UUID = UUID.fromString("00002a25-0000-1000-8000-00805f9b34fb")
+        val FIRMWARE: UUID = UUID.fromString("00002a26-0000-1000-8000-00805f9b34fb")
+        val HARDWARE: UUID = UUID.fromString("00002a27-0000-1000-8000-00805f9b34fb")
+
+        private val STANDARD_INFO = listOf(
+            MANUFACTURER to "manufacturer",
+            MODEL to "model",
+            FIRMWARE to "firmware",
+            HARDWARE to "hardware",
+            SERIAL to "serial",
+        )
+    }
+
+    private val incomingFlow = MutableSharedFlow<ByteArray>(extraBufferCapacity = 64)
+    override val incoming: Flow<ByteArray> = incomingFlow
+
+    private val eventFlow = MutableSharedFlow<TransportEvent>(extraBufferCapacity = 64)
+    val events: SharedFlow<TransportEvent> = eventFlow.asSharedFlow()
+
+    private val writeMutex = Mutex()
+    private val readWaiters = mutableMapOf<UUID, CompletableDeferred<ByteArray?>>()
+
+    @Volatile private var gatt: BluetoothGatt? = null
+    @Volatile private var rxCharacteristic: BluetoothGattCharacteristic? = null
+    @Volatile private var txCharacteristic: BluetoothGattCharacteristic? = null
+    @Volatile private var ready: CompletableDeferred<Unit>? = null
+    @Volatile private var mtu: Int = 23
+    private val terminated = AtomicBoolean(false)
+
+    val isOpen: Boolean get() = gatt != null && !terminated.get()
+
+    @SuppressLint("MissingPermission")
+    suspend fun connect(address: String) {
+        val adapter = (context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
+            ?: throw IOException("Bluetooth adapter unavailable")
+        if (!adapter.isEnabled) throw IOException("Bluetooth is off")
+        val device = adapter.getRemoteDevice(address)
+        val deferred = CompletableDeferred<Unit>()
+        ready = deferred
+        terminated.set(false)
+        val callback = Callback()
+        val newGatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
+            ?: throw IOException("connectGatt returned null")
+        gatt = newGatt
+        log(LogEntry.Direction.SYSTEM, "connectGatt", address)
+        try {
+            withTimeout(20_000) { deferred.await() }
+        } catch (error: Exception) {
+            terminate(newGatt, "connection timeout")
+            throw error
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    override suspend fun write(bytes: ByteArray) {
+        writeMutex.withLock {
+            val gatt = gatt ?: throw IOException("Not connected")
+            val characteristic = rxCharacteristic ?: throw IOException("RX characteristic is not ready")
+            log(LogEntry.Direction.TX, "write", Hry.hex(bytes))
+            val properties = characteristic.properties
+            val writeType = if (properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0) {
+                BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            } else {
+                BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+            }
+            val accepted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                gatt.writeCharacteristic(characteristic, bytes, writeType) == BluetoothStatusCodes.SUCCESS
+            } else {
+                @Suppress("DEPRECATION")
+                run {
+                    characteristic.writeType = writeType
+                    characteristic.value = bytes
+                    gatt.writeCharacteristic(characteristic)
+                }
+            }
+            if (!accepted) throw IOException("writeCharacteristic rejected")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun handleServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+        if (status != BluetoothGatt.GATT_SUCCESS) {
+            terminate(gatt, "service discovery failed: $status")
+            return
+        }
+        val resolved = resolveChannel(gatt)
+        if (resolved == null) {
+            terminate(gatt, "HryFine channel (6E400001) not found")
+            return
+        }
+        val (rx, tx) = resolved
+        rxCharacteristic = rx
+        txCharacteristic = tx
+        log(LogEntry.Direction.SYSTEM, "channel", "rx=${rx.uuid} tx=${tx.uuid}")
+
+        runCatching {
+            gatt.setCharacteristicNotification(tx, true)
+            tx.getDescriptor(CCCD)?.let { descriptor ->
+                @Suppress("DEPRECATION")
+                descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                gatt.writeDescriptor(descriptor)
+            }
+        }.onFailure { log(LogEntry.Direction.SYSTEM, "notify setup failed", it.message ?: "") }
+
+        if (Build.VERSION.SDK_INT < 34) {
+            runCatching { gatt.requestMtu(247) }
+        }
+
+        scope.launch(Dispatchers.IO) {
+            readStandardInfo(gatt)
+            eventFlow.tryEmit(TransportEvent.Ready(rx.uuid, tx.uuid, mtu))
+            ready?.complete(Unit)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun resolveChannel(
+        gatt: BluetoothGatt,
+    ): Pair<BluetoothGattCharacteristic, BluetoothGattCharacteristic>? {
+        val characteristics = gatt.services.flatMap { it.characteristics }
+        val directRx = characteristics.firstOrNull { it.uuid == NUS_RX }
+        val directTx = characteristics.firstOrNull { it.uuid == NUS_TX }
+        if (directRx != null && directTx != null) return directRx to directTx
+
+        // Fallback: one vendor service that has both a writable and a notifiable characteristic.
+        // The OTA service is excluded so protocol frames can never be written into the file channel.
+        val vendorService = gatt.services.firstOrNull { service ->
+            service.uuid != NUS_SERVICE &&
+                service.uuid != OTA_SERVICE &&
+                service.uuid != BATTERY_SERVICE &&
+                service.uuid != DEVICE_INFO_SERVICE &&
+                service.characteristics.any {
+                    it.properties and (BluetoothGattCharacteristic.PROPERTY_WRITE or
+                        BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+                } &&
+                service.characteristics.any {
+                    it.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0
+                }
+        } ?: return null
+        val writable = vendorService.characteristics.firstOrNull {
+            it.properties and (BluetoothGattCharacteristic.PROPERTY_WRITE or
+                BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0
+        } ?: return null
+        val notifiable = vendorService.characteristics.firstOrNull {
+            it.properties and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0
+        } ?: return null
+        log(LogEntry.Direction.SYSTEM, "channel fallback", "${writable.uuid} / ${notifiable.uuid}")
+        return writable to notifiable
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun readStandardInfo(gatt: BluetoothGatt) {
+        val battery = readCharacteristic(gatt, BATTERY_LEVEL)
+        if (battery != null && battery.isNotEmpty()) {
+            val percent = battery[0].toInt() and 0xFF
+            if (percent in 0..100) eventFlow.tryEmit(TransportEvent.Battery(percent))
+            log(LogEntry.Direction.RX, "battery", "$percent%")
+        }
+        val values = mutableMapOf<UUID, String?>()
+        for ((uuid, _) in STANDARD_INFO) {
+            val raw = readCharacteristic(gatt, uuid) ?: continue
+            values[uuid] = raw.toString(Charsets.UTF_8).trim().trimEnd('\u0000').ifBlank { null }
+        }
+        if (values.isNotEmpty()) {
+            eventFlow.tryEmit(
+                TransportEvent.StandardInfo(
+                    manufacturer = values[MANUFACTURER],
+                    model = values[MODEL],
+                    firmware = values[FIRMWARE],
+                    hardware = values[HARDWARE],
+                    serial = values[SERIAL],
+                ),
+            )
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun readCharacteristic(gatt: BluetoothGatt, uuid: UUID): ByteArray? {
+        val characteristic = gatt.services.firstNotNullOfOrNull { it.getCharacteristic(uuid) } ?: return null
+        val waiter = CompletableDeferred<ByteArray?>()
+        synchronized(readWaiters) { readWaiters[uuid] = waiter }
+        return try {
+            if (!gatt.readCharacteristic(characteristic)) return null
+            withTimeoutOrNull(2_500) { waiter.await() }
+        } catch (error: Exception) {
+            log(LogEntry.Direction.SYSTEM, "read $uuid failed", error.message ?: "")
+            null
+        } finally {
+            synchronized(readWaiters) { readWaiters.remove(uuid) }
+        }
+    }
+
+    private fun onNotification(value: ByteArray) {
+        if (value.isEmpty()) return
+        log(LogEntry.Direction.RX, "notify", Hry.hex(value))
+        incomingFlow.tryEmit(value)
+    }
+
+    private fun terminate(gatt: BluetoothGatt, reason: String) {
+        if (!terminated.compareAndSet(false, true)) return
+        this.gatt = null
+        rxCharacteristic = null
+        txCharacteristic = null
+        runCatching { gatt.disconnect() }
+        runCatching { gatt.close() }
+        log(LogEntry.Direction.SYSTEM, "terminate", reason)
+        eventFlow.tryEmit(TransportEvent.Disconnected(reason))
+        ready?.completeExceptionally(IOException(reason))
+        ready = null
+    }
+
+    @SuppressLint("MissingPermission")
+    override fun close() {
+        val current = gatt
+        gatt = null
+        rxCharacteristic = null
+        txCharacteristic = null
+        if (current != null) {
+            if (terminated.compareAndSet(false, true)) {
+                runCatching { current.disconnect() }
+                runCatching { current.close() }
+                eventFlow.tryEmit(TransportEvent.Disconnected("closed"))
+            }
+        }
+        ready?.completeExceptionally(IOException("closed"))
+        ready = null
+    }
+
+    private fun log(direction: LogEntry.Direction, label: String, hex: String) {
+        eventFlow.tryEmit(TransportEvent.Log(LogEntry(System.currentTimeMillis(), direction, label, hex)))
+    }
+
+    private inner class Callback : BluetoothGattCallback() {
+        @SuppressLint("MissingPermission")
+        override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
+            if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
+                log(LogEntry.Direction.SYSTEM, "connected", gatt.device.address)
+                if (!gatt.discoverServices()) terminate(gatt, "discoverServices rejected")
+            } else {
+                terminate(gatt, "disconnected status=$status state=$newState")
+            }
+        }
+
+        override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
+            this@AndroidBleTransport.handleServicesDiscovered(gatt, status)
+        }
+
+        override fun onMtuChanged(gatt: BluetoothGatt, newMtu: Int, status: Int) {
+            if (status == BluetoothGatt.GATT_SUCCESS) mtu = newMtu
+            log(LogEntry.Direction.SYSTEM, "mtu", "$newMtu status=$status")
+        }
+
+        @Deprecated("Deprecated in Java")
+        @Suppress("DEPRECATION")
+        override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
+            if (Build.VERSION.SDK_INT < 33) onNotification(characteristic.value ?: ByteArray(0))
+        }
+
+        override fun onCharacteristicChanged(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            value: ByteArray,
+        ) {
+            onNotification(value)
+        }
+
+        @Deprecated("Deprecated in Java")
+        @Suppress("DEPRECATION")
+        override fun onCharacteristicRead(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            status: Int,
+        ) {
+            if (Build.VERSION.SDK_INT < 33) {
+                completeRead(characteristic.uuid, if (status == BluetoothGatt.GATT_SUCCESS) characteristic.value else null)
+            }
+        }
+
+        override fun onCharacteristicRead(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            value: ByteArray,
+            status: Int,
+        ) {
+            completeRead(characteristic.uuid, if (status == BluetoothGatt.GATT_SUCCESS) value else null)
+        }
+    }
+
+    private fun completeRead(uuid: UUID, value: ByteArray?) {
+        val waiter = synchronized(readWaiters) { readWaiters[uuid] }
+        waiter?.complete(value)
+    }
+}

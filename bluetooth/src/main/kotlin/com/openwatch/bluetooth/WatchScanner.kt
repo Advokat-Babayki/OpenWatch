@@ -1,0 +1,70 @@
+package com.openwatch.bluetooth
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothManager
+import android.bluetooth.le.ScanCallback
+import android.bluetooth.le.ScanResult
+import android.bluetooth.le.ScanSettings
+import android.content.Context
+import com.openwatch.core.ScannedWatch
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
+
+class WatchScanner(private val context: Context) {
+
+    @SuppressLint("MissingPermission")
+    fun scan(durationMs: Long = 12_000): Flow<ScannedWatch> = callbackFlow {
+        val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        val scanner = manager?.adapter?.bluetoothLeScanner
+        if (scanner == null) {
+            close(IllegalStateException("Bluetooth LE scanner unavailable"))
+            return@callbackFlow
+        }
+        val seen = mutableSetOf<String>()
+
+        val callback = object : ScanCallback() {
+            override fun onScanResult(callbackType: Int, result: ScanResult) {
+                val device = result.device
+                val name = runCatching { device.name }.getOrNull()
+                    ?: result.scanRecord?.deviceName
+                if (name.isNullOrBlank()) return
+                if (!seen.add(device.address)) return
+                trySend(
+                    ScannedWatch(
+                        address = device.address,
+                        name = name,
+                        rssi = result.rssi,
+                        likelyHryFine = isLikelyHryFine(name),
+                    ),
+                )
+            }
+
+            override fun onScanFailed(errorCode: Int) {
+                close(IllegalStateException("Scan failed: $errorCode"))
+            }
+        }
+
+        try {
+            scanner.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), callback)
+        } catch (error: SecurityException) {
+            close(error)
+            return@callbackFlow
+        }
+        val timeout = launch {
+            delay(durationMs)
+            close()
+        }
+        awaitClose {
+            timeout.cancel()
+            runCatching { scanner.stopScan(callback) }
+        }
+    }
+
+    private fun isLikelyHryFine(name: String): Boolean {
+        val lower = name.lowercase()
+        return listOf("watch", "band", "fit", "hry", "smart").any { lower.contains(it) }
+    }
+}

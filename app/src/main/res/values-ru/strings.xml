@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OpenWatch</string>
+
+    <string name="nav_home">Главная</string>
+    <string name="nav_device">Часы</string>
+    <string name="nav_notifications">Уведомл.</string>
+    <string name="nav_health">Здоровье</string>
+    <string name="nav_settings">Настройки</string>
+
+    <string name="title_home">Обзор</string>
+    <string name="title_device">Устройство</string>
+    <string name="title_notifications">Уведомления</string>
+    <string name="title_health">Здоровье</string>
+    <string name="title_settings">Настройки</string>
+
+    <string name="status_idle">Не подключено</string>
+    <string name="status_scanning">Поиск</string>
+    <string name="status_connecting">Подключение</string>
+    <string name="status_discovering">Подготовка соединения</string>
+    <string name="status_ready">Подключено</string>
+    <string name="status_reconnecting">Переподключение</string>
+    <string name="status_disconnected">Отключено</string>
+    <string name="status_bluetooth_off">Bluetooth выключен</string>
+    <string name="status_permission">Нужны разрешения</string>
+    <string name="status_failed">Ошибка подключения</string>
+
+    <string name="home_tagline">Независимый клиент для часов с HryFine</string>
+    <string name="not_connected_title">Часы не подключены</string>
+    <string name="not_connected_body">Включите часы, держите их рядом и убедитесь, что они не подключены к другому телефону.</string>
+    <string name="find_watch">Найти часы</string>
+    <string name="scan_title">Устройства рядом</string>
+    <string name="scan_hint">Показываются только BLE-устройства с именем. Если часов нет в списке, отключите Bluetooth на телефоне, где открыт HryFine.</string>
+    <string name="scan_again">Сканировать снова</string>
+    <string name="scan_empty">Пока ничего не найдено. Сканирование продолжается.</string>
+    <string name="scanning">Сканирование…</string>
+    <string name="connect">Подключить</string>
+    <string name="connect_likely">Похоже на HryFine</string>
+    <string name="rssi">RSSI %1$d дБм</string>
+
+    <string name="battery">Заряд</string>
+    <string name="battery_value">%1$d%%</string>
+    <string name="battery_unknown">Неизвестно</string>
+    <string name="last_sync">Последняя синхронизация</string>
+    <string name="never">Никогда</string>
+    <string name="quick_actions">Быстрые действия</string>
+    <string name="sync_time">Синхронизировать время</string>
+    <string name="find_watch_action">Вибрировать</string>
+    <string name="test_notification">Тестовое уведомление</string>
+    <string name="activity_sync">Синхронизировать активность</string>
+    <string name="reconnect">Переподключить</string>
+    <string name="device_features">Возможности прошивки</string>
+    <string name="no_features">Возможности ещё не прочитаны.</string>
+    <string name="feature_count">Включено флагов: %1$d из %2$d</string>
+    <string name="privacy_note">Все данные остаются на этом телефоне. В OpenWatch нет облака, телеметрии и рекламы.</string>
+    <string name="not_connected_actions">Подключите часы, чтобы использовать действия.</string>
+
+    <string name="device_info">Информация об устройстве</string>
+    <string name="info_name">Название</string>
+    <string name="info_address">Адрес</string>
+    <string name="info_firmware">Прошивка</string>
+    <string name="info_project">Проект</string>
+    <string name="info_hardware">Аппаратная ревизия</string>
+    <string name="info_manufacturer">Производитель</string>
+    <string name="info_model">Модель</string>
+    <string name="info_serial">Серийный номер / платформа</string>
+    <string name="unknown">—</string>
+    <string name="watch_faces">Циферблаты</string>
+    <string name="faces_count">Циферблатов: %1$d</string>
+    <string name="active_face">Активный код</string>
+    <string name="face_limit">Лимит размера циферблата</string>
+    <string name="background_limit">Лимит фона</string>
+    <string name="bytes_value">%1$d байт</string>
+    <string name="disconnect">Отключить</string>
+    <string name="connection_section">Соединение</string>
+    <string name="audio_title">Аудиопрофиль</string>
+    <string name="audio_hint">Android может направлять звук или звонки на часы, потому что они спарены как Bluetooth-гарнитура. Выключите «Мультимедиа» (и «Звонки», если не нужны) для этих часов в системных настройках Bluetooth. Стороннее приложение не может менять аудиопрофили другого устройства.</string>
+    <string name="open_bluetooth_settings">Настройки Bluetooth</string>
+
+    <string name="notifications_permission">Доступ к уведомлениям</string>
+    <string name="permission_granted">Разрешён</string>
+    <string name="permission_missing">Не разрешён</string>
+    <string name="open_settings">Открыть настройки</string>
+    <string name="notifications_permission_hint">Android требует доступ к уведомлениям, чтобы пересылать их на часы.</string>
+    <string name="forward_notifications">Пересылать уведомления</string>
+    <string name="apps_title">Приложения</string>
+    <string name="apps_empty">Приложения появятся здесь после того, как отправят уведомление, а доступ будет разрешён.</string>
+    <string name="apps_hint">Отключите приложения, уведомления которых не нужны на часах. Остальные пересылаются.</string>
+    <string name="test_notification_hint">Отправить тестовое сообщение на часы через текущее соединение.</string>
+    <string name="notification_access_required">Сначала разрешите доступ к уведомлениям.</string>
+
+    <string name="health_disclaimer">Оптические сенсоры дешёвых часов не являются медицинскими приборами. Значения не подтверждены и не подходят для диагностики.</string>
+    <string name="heart_rate">Пульс</string>
+    <string name="heart_rate_hint">Включает зелёный оптический сенсор. Формат ответа этих часов ещё не подтверждён, поэтому показывается сырой пакет.</string>
+    <string name="start">Старт</string>
+    <string name="stop">Стоп</string>
+    <string name="waiting_data">Ожидание данных…</string>
+    <string name="raw_payload">Сырые данные</string>
+    <string name="activity">Активность</string>
+    <string name="activity_hint">Запрашивает дневной поток активности. Формат данных ещё исследуется.</string>
+    <string name="steps">Шаги</string>
+    <string name="sleep">Сон</string>
+    <string name="spo2">SpO2</string>
+    <string name="not_confirmed">Не подтверждено</string>
+
+    <string name="settings_connection">Соединение</string>
+    <string name="auto_connect">Подключаться автоматически</string>
+    <string name="last_device">Последнее устройство</string>
+    <string name="watch_settings">Настройки часов</string>
+    <string name="language">Язык часов</string>
+    <string name="hour_24">24-часовой формат</string>
+    <string name="step_goal">Цель по шагам</string>
+    <string name="save">Сохранить</string>
+    <string name="watch_settings_warning">Язык, 24-часовой формат и цель шагов ещё не проверены на этой модели. Часы могут проигнорировать команду.</string>
+    <string name="diagnostics">Диагностика</string>
+    <string name="logs">Журнал протокола</string>
+    <string name="logs_empty">Записей пока нет.</string>
+    <string name="export_logs">Экспорт журнала</string>
+    <string name="clear_logs">Очистить</string>
+    <string name="app_version">Версия %1$s</string>
+    <string name="about">О приложении</string>
+    <string name="about_text">OpenWatch — независимый клиент с открытым кодом. Не связан с HryFine или производителем часов. Вся обработка происходит локально.</string>
+    <string name="experimental">Экспериментально</string>
+    <string name="goal_saved">Цель по шагам отправлена</string>
+    <string name="language_saved">Язык часов отправлен</string>
+    <string name="hour_saved">Формат времени отправлен</string>
+    <string name="logs_export_subject">Диагностика OpenWatch</string>
+
+    <string name="service_channel_name">Соединение с часами</string>
+    <string name="service_channel_description">Поддерживает соединение с часами</string>
+    <string name="service_connecting">Подключение к часам…</string>
+    <string name="service_connected">Подключено к %1$s</string>
+    <string name="service_reconnecting">Переподключение…</string>
+    <string name="service_disconnected">Часы отключены</string>
+
+    <string name="msg_sync_done">Время синхронизировано</string>
+    <string name="msg_find_sent">Команда поиска отправлена</string>
+    <string name="msg_notification_sent">Тестовое уведомление отправлено</string>
+    <string name="msg_heart_started">Сенсор пульса запущен</string>
+    <string name="msg_heart_stopped">Сенсор пульса остановлен</string>
+    <string name="msg_activity_received">Получено %1$d байт данных активности</string>
+    <string name="msg_timeout">Часы не ответили. Возможно, команда не поддерживается.</string>
+    <string name="msg_not_connected">Часы не подключены.</string>
+    <string name="msg_error">Ошибка: %1$s</string>
+    <string name="msg_scan_failed">Сканирование не удалось: %1$s</string>
+    <string name="msg_permission_needed">Нужно разрешение Bluetooth.</string>
+    <string name="msg_goal_invalid">Введите цель от 100 до 100000 шагов.</string>
+
+    <string name="feature_push_call">Входящие звонки</string>
+    <string name="feature_sos">SOS</string>
+    <string name="feature_drink">Напоминание о воде</string>
+    <string name="feature_sedentary">Напоминание о движении</string>
+    <string name="feature_weather">Погода</string>
+    <string name="feature_faces">Циферблаты</string>
+    <string name="feature_custom_faces">Свои циферблаты</string>
+    <string name="feature_user_name">Имя пользователя</string>
+    <string name="feature_ota">Обновление прошивки (не используется)</string>
+    <string name="feature_raise_wake">Подъём для включения</string>
+    <string name="feature_language">Язык</string>
+    <string name="feature_hour_format">12/24-часовой формат</string>
+    <string name="feature_contacts">Контакты</string>
+    <string name="feature_pair">Сопряжение</string>
+    <string name="feature_device_info">Информация об устройстве</string>
+
+    <string name="permission_body">OpenWatch нужны разрешения Bluetooth, чтобы находить часы и подключаться к ним.</string>
+    <string name="grant">Разрешить</string>
+</resources>

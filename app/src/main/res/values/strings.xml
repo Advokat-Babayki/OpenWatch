@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OpenWatch</string>
+
+    <string name="nav_home">Home</string>
+    <string name="nav_device">Device</string>
+    <string name="nav_notifications">Alerts</string>
+    <string name="nav_health">Health</string>
+    <string name="nav_settings">Settings</string>
+
+    <string name="title_home">Overview</string>
+    <string name="title_device">Device</string>
+    <string name="title_notifications">Notifications</string>
+    <string name="title_health">Health</string>
+    <string name="title_settings">Settings</string>
+
+    <string name="status_idle">Not connected</string>
+    <string name="status_scanning">Scanning</string>
+    <string name="status_connecting">Connecting</string>
+    <string name="status_discovering">Preparing connection</string>
+    <string name="status_ready">Connected</string>
+    <string name="status_reconnecting">Reconnecting</string>
+    <string name="status_disconnected">Disconnected</string>
+    <string name="status_bluetooth_off">Bluetooth is off</string>
+    <string name="status_permission">Permissions required</string>
+    <string name="status_failed">Connection failed</string>
+
+    <string name="home_tagline">Independent companion for HryFine watches</string>
+    <string name="not_connected_title">Watch is not connected</string>
+    <string name="not_connected_body">Turn the watch on, keep it close, and make sure it is not connected to another phone.</string>
+    <string name="find_watch">Find watch</string>
+    <string name="scan_title">Nearby devices</string>
+    <string name="scan_hint">Only named BLE devices are shown. If the watch is missing, disable Bluetooth on the phone that uses HryFine.</string>
+    <string name="scan_again">Scan again</string>
+    <string name="scan_empty">Nothing found yet. Keep scanning.</string>
+    <string name="scanning">Scanning…</string>
+    <string name="connect">Connect</string>
+    <string name="connect_likely">Likely supported</string>
+    <string name="rssi">RSSI %1$d dBm</string>
+
+    <string name="battery">Battery</string>
+    <string name="battery_value">%1$d%%</string>
+    <string name="battery_unknown">Unknown</string>
+    <string name="last_sync">Last sync</string>
+    <string name="never">Never</string>
+    <string name="quick_actions">Quick actions</string>
+    <string name="sync_time">Sync time</string>
+    <string name="find_watch_action">Vibrate</string>
+    <string name="test_notification">Test notification</string>
+    <string name="activity_sync">Sync activity</string>
+    <string name="reconnect">Reconnect</string>
+    <string name="device_features">Device capabilities</string>
+    <string name="no_features">Capabilities have not been read yet.</string>
+    <string name="feature_count">%1$d of %2$d flags enabled</string>
+    <string name="privacy_note">All data stays on this phone. OpenWatch has no cloud, telemetry or ads.</string>
+    <string name="not_connected_actions">Connect the watch to use actions.</string>
+
+    <string name="device_info">Device information</string>
+    <string name="info_name">Name</string>
+    <string name="info_address">Address</string>
+    <string name="info_firmware">Firmware</string>
+    <string name="info_project">Project</string>
+    <string name="info_hardware">Hardware</string>
+    <string name="info_manufacturer">Manufacturer</string>
+    <string name="info_model">Model</string>
+    <string name="info_serial">Serial / platform</string>
+    <string name="unknown">—</string>
+    <string name="watch_faces">Watch faces</string>
+    <string name="faces_count">%1$d faces</string>
+    <string name="active_face">Active code</string>
+    <string name="face_limit">Face size limit</string>
+    <string name="background_limit">Background limit</string>
+    <string name="bytes_value">%1$d bytes</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="connection_section">Connection</string>
+    <string name="audio_title">Audio profile</string>
+    <string name="audio_hint">Android may route media or calls to the watch because it is paired as a Bluetooth headset. Turn off “Media audio” (and “Phone audio” if needed) for this watch in the system Bluetooth settings. A third-party app cannot change another device’s audio profiles.</string>
+    <string name="open_bluetooth_settings">Open Bluetooth settings</string>
+
+    <string name="notifications_permission">Notification access</string>
+    <string name="permission_granted">Granted</string>
+    <string name="permission_missing">Not granted</string>
+    <string name="open_settings">Open settings</string>
+    <string name="notifications_permission_hint">Android requires notification access to forward notifications to the watch.</string>
+    <string name="forward_notifications">Forward notifications</string>
+    <string name="apps_title">Applications</string>
+    <string name="apps_empty">Applications will appear here after they post a notification and access is granted.</string>
+    <string name="apps_hint">Disable the apps you do not want to forward. All others are forwarded.</string>
+    <string name="test_notification_hint">Send a test message to the watch using the current connection.</string>
+    <string name="notification_access_required">Grant notification access first.</string>
+
+    <string name="health_disclaimer">The optical sensors in budget watches are not medical devices. Values are unverified and must not be used for diagnosis.</string>
+    <string name="heart_rate">Heart rate</string>
+    <string name="heart_rate_hint">Starts the green optical sensor. The response format of this watch is not confirmed yet, so the raw payload is shown.</string>
+    <string name="start">Start</string>
+    <string name="stop">Stop</string>
+    <string name="waiting_data">Waiting for data…</string>
+    <string name="raw_payload">Raw payload</string>
+    <string name="activity">Activity</string>
+    <string name="activity_hint">Requests the daily activity stream. The payload format is still under research.</string>
+    <string name="steps">Steps</string>
+    <string name="sleep">Sleep</string>
+    <string name="spo2">SpO2</string>
+    <string name="not_confirmed">Not confirmed</string>
+
+    <string name="settings_connection">Connection</string>
+    <string name="auto_connect">Connect automatically</string>
+    <string name="last_device">Last device</string>
+    <string name="watch_settings">Watch settings</string>
+    <string name="language">Watch language</string>
+    <string name="hour_24">24-hour format</string>
+    <string name="step_goal">Step goal</string>
+    <string name="save">Save</string>
+    <string name="watch_settings_warning">Watch language, 24-hour format and step goal have not been verified on this watch model. Commands may be ignored.</string>
+    <string name="diagnostics">Diagnostics</string>
+    <string name="logs">Protocol log</string>
+    <string name="logs_empty">No entries yet.</string>
+    <string name="export_logs">Export log</string>
+    <string name="clear_logs">Clear</string>
+    <string name="app_version">Version %1$s</string>
+    <string name="about">About</string>
+    <string name="about_text">OpenWatch is an independent open-source client. It is not affiliated with HryFine or the watch manufacturer. All processing is local.</string>
+    <string name="experimental">Experimental</string>
+    <string name="goal_saved">Step goal sent</string>
+    <string name="language_saved">Watch language sent</string>
+    <string name="hour_saved">Time format sent</string>
+    <string name="logs_export_subject">OpenWatch diagnostics</string>
+
+    <string name="service_channel_name">Watch connection</string>
+    <string name="service_channel_description">Keeps the connection to the watch alive</string>
+    <string name="service_connecting">Connecting to the watch…</string>
+    <string name="service_connected">Connected to %1$s</string>
+    <string name="service_reconnecting">Reconnecting…</string>
+    <string name="service_disconnected">Watch disconnected</string>
+
+    <string name="msg_sync_done">Time synchronized</string>
+    <string name="msg_find_sent">Find-watch command sent</string>
+    <string name="msg_notification_sent">Test notification sent</string>
+    <string name="msg_heart_started">Heart rate sensor started</string>
+    <string name="msg_heart_stopped">Heart rate sensor stopped</string>
+    <string name="msg_activity_received">Received %1$d bytes of activity data</string>
+    <string name="msg_timeout">The watch did not answer. The command may be unsupported.</string>
+    <string name="msg_not_connected">The watch is not connected.</string>
+    <string name="msg_error">Error: %1$s</string>
+    <string name="msg_scan_failed">Scan failed: %1$s</string>
+    <string name="msg_permission_needed">Bluetooth permission is required.</string>
+    <string name="msg_goal_invalid">Enter a step goal between 100 and 100000.</string>
+
+    <string name="feature_push_call">Incoming calls</string>
+    <string name="feature_sos">SOS</string>
+    <string name="feature_drink">Drink reminder</string>
+    <string name="feature_sedentary">Sedentary reminder</string>
+    <string name="feature_weather">Weather</string>
+    <string name="feature_faces">Watch faces</string>
+    <string name="feature_custom_faces">Custom faces</string>
+    <string name="feature_user_name">User name</string>
+    <string name="feature_ota">Firmware update (not used)</string>
+    <string name="feature_raise_wake">Raise to wake</string>
+    <string name="feature_language">Language</string>
+    <string name="feature_hour_format">12/24-hour format</string>
+    <string name="feature_contacts">Contacts</string>
+    <string name="feature_pair">Pairing</string>
+    <string name="feature_device_info">Device info</string>
+
+    <string name="permission_body">OpenWatch needs Bluetooth permissions to find and connect to the watch.</string>
+    <string name="grant">Grant</string>
+</resources>
