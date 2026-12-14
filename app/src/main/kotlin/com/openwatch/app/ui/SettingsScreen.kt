@@ -22,9 +22,11 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,23 +51,29 @@ import com.openwatch.app.AppSettings
 import com.openwatch.app.R
 import com.openwatch.core.LogEntry
 import com.openwatch.core.WatchLanguages
+import com.openwatch.core.WatchSnapshot
 
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
     logs: List<LogEntry>,
+    snapshot: WatchSnapshot,
     connected: Boolean,
+    refreshing: Boolean,
     version: String,
+    onRefreshAll: () -> Unit,
     onAutoConnect: (Boolean) -> Unit,
     onLanguage: (Int) -> Unit,
     on24Hour: (Boolean) -> Unit,
     onStepGoal: (Int) -> Unit,
+    onWaterEnabled: (Boolean) -> Unit,
     onDisconnect: () -> Unit,
     onClearLogs: () -> Unit,
     onExport: () -> Unit,
 ) {
     var languageDialog by remember { mutableStateOf(false) }
     var logsExpanded by remember { mutableStateOf(false) }
+    var snapshotExpanded by remember { mutableStateOf(false) }
     var goalText by remember(settings.stepGoal) { mutableStateOf(settings.stepGoal.toString()) }
 
     LazyColumn(
@@ -168,8 +176,59 @@ fun SettingsScreen(
                         Text(stringResource(R.string.save))
                     }
                 }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.snapshot_water),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        val water = snapshot.water
+                        Text(
+                            text = if (water == null) stringResource(R.string.read_first)
+                            else "${water.intervalMinutes} min · ${water.startHour}:00–${water.endHour}:00",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = snapshot.water?.enabled == true,
+                        onCheckedChange = onWaterEnabled,
+                        enabled = connected && !refreshing && snapshot.water != null,
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.snapshot_sedentary),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        val sedentary = snapshot.sedentary ?: snapshot.settings?.sedentary
+                        Text(
+                            text = if (sedentary == null) stringResource(R.string.read_first)
+                            else "${sedentary.intervalMinutes} min · ${sedentary.startHour}:00–${sedentary.endHour}:00",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text(
+                        text = if ((snapshot.sedentary ?: snapshot.settings?.sedentary)?.enabled == true) {
+                            stringResource(R.string.snapshot_enabled)
+                        } else {
+                            stringResource(R.string.snapshot_disabled)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 Text(
-                    text = stringResource(R.string.watch_settings_warning),
+                    text = stringResource(R.string.setter_not_confirmed),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+                Text(
+                    text = stringResource(R.string.watch_settings_verified),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.tertiary,
                 )
@@ -187,6 +246,47 @@ fun SettingsScreen(
                     )
                 },
             ) {
+                Button(
+                    onClick = onRefreshAll,
+                    enabled = connected && !refreshing,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (refreshing) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(if (refreshing) R.string.reading_data else R.string.read_all_data))
+                }
+                if (snapshot.updatedAt > 0) {
+                    Text(
+                        text = stringResource(
+                            R.string.snapshot_updated,
+                            formatTimestamp(snapshot.updatedAt) ?: "",
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    SnapshotSummary(snapshot)
+                    TextButton(onClick = { snapshotExpanded = !snapshotExpanded }) {
+                        Text(
+                            if (snapshotExpanded) "▲ ${stringResource(R.string.snapshot_raw)}"
+                            else "▼ ${stringResource(R.string.snapshot_raw)}",
+                        )
+                    }
+                    if (snapshotExpanded) {
+                        Text(
+                            text = snapshot.rawResults.entries.joinToString("\n") { "${it.key}: ${it.value}" },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    EmptyHint(stringResource(R.string.snapshot_empty))
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -299,6 +399,105 @@ fun SettingsScreen(
                     Text(stringResource(android.R.string.ok))
                 }
             },
+        )
+    }
+}
+
+@Composable
+private fun SnapshotSummary(snapshot: WatchSnapshot) {
+    val on = stringResource(R.string.snapshot_enabled)
+    val off = stringResource(R.string.snapshot_disabled)
+    val goalLabel = stringResource(R.string.snapshot_goal)
+    val languageLabel = stringResource(R.string.snapshot_language)
+    val hourLabel = stringResource(R.string.snapshot_hour24)
+    val sleepLabel = stringResource(R.string.snapshot_sleep)
+    val raiseLabel = stringResource(R.string.snapshot_raise)
+    val autoHeartLabel = stringResource(R.string.snapshot_auto_heart)
+    val dndLabel = stringResource(R.string.snapshot_dnd)
+    val settingsLabel = stringResource(R.string.snapshot_settings)
+    val alarmsLabel = stringResource(R.string.snapshot_alarms)
+    val activityLabel = stringResource(R.string.snapshot_activity)
+    val facesLabel = stringResource(R.string.snapshot_faces)
+    val waterLabel = stringResource(R.string.snapshot_water)
+    val notificationsLabel = stringResource(R.string.snapshot_notifications)
+    val sedentaryLabel = stringResource(R.string.snapshot_sedentary)
+    val customFaceLabel = stringResource(R.string.snapshot_custom_face)
+    val otaLabel = stringResource(R.string.snapshot_ota)
+    val productLabel = stringResource(R.string.snapshot_product)
+    val stepsLabel = stringResource(R.string.steps).lowercase()
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val s = snapshot.settings
+        if (s != null) {
+            val parts = mutableListOf<String>()
+            s.stepGoal?.let { parts += "$goalLabel: $it" }
+            s.languageCode?.let { parts += "$languageLabel: $it" }
+            s.hour24?.let { parts += "$hourLabel: ${if (it) on else off}" }
+            s.sleep?.let { parts += "$sleepLabel: ${if (it.switchRaw != 0) on else off}" }
+            s.raiseWake?.let { parts += "$raiseLabel: ${if (it.switchRaw != 0) on else off}" }
+            s.autoHeart?.let { parts += "$autoHeartLabel: ${if (it.switchRaw != 0) on else off}" }
+            s.dnd?.let { parts += "$dndLabel: ${if (it.switchRaw != 0) on else off}" }
+            if (parts.isNotEmpty()) SnapshotRow(settingsLabel, parts.joinToString(" · "))
+        }
+        val alarms = snapshot.alarms
+        if (alarms != null) {
+            val times = alarms.alarms.take(3).joinToString(", ") { "%02d:%02d".format(it.hour, it.minute) }
+            SnapshotRow(alarmsLabel, if (alarms.alarms.isEmpty()) "0" else "${alarms.alarms.size} — $times")
+        }
+        val day = snapshot.activity
+        if (day != null) {
+            val steps = day.hours.sumOf { it.steps }
+            SnapshotRow(
+                activityLabel,
+                "%04d-%02d-%02d · %d %s".format(day.year, day.month, day.day, steps, stepsLabel),
+            )
+        }
+        val faces = snapshot.faces
+        if (faces != null) {
+            SnapshotRow(facesLabel, "${faces.count} · ${faces.activeCode} (${faces.codeBytes} bytes)")
+        }
+        val water = snapshot.water
+        if (water != null) {
+            SnapshotRow(
+                waterLabel,
+                "${if (water.enabled) on else off} · ${water.intervalMinutes} min · ${water.startHour}:00–${water.endHour}:00",
+            )
+        }
+        val notifications = snapshot.notifications
+        if (notifications != null) {
+            val enabled = notifications.channels.count { it.enabled }
+            SnapshotRow(notificationsLabel, "$enabled / ${notifications.channels.size}")
+        }
+        val sedentary = snapshot.sedentary
+        if (sedentary != null) {
+            SnapshotRow(sedentaryLabel, "${if (sedentary.enabled) on else off} · ${sedentary.intervalMinutes} min")
+        }
+        val customFace = snapshot.customFace
+        if (customFace != null) {
+            SnapshotRow(customFaceLabel, customFace.faceCode)
+        }
+        val ota = snapshot.otaIdentity
+        if (ota != null) {
+            SnapshotRow(otaLabel, listOfNotNull(ota.firmware, ota.project).joinToString(" · ").ifBlank { ota.opaquePrefixHex })
+        }
+        val product = snapshot.productIdentity
+        if (product != null) {
+            SnapshotRow(productLabel, product.text ?: product.rawHex)
+        }
+    }
+}
+
+@Composable
+private fun SnapshotRow(label: String, value: String) {
+    Column {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
         )
     }
 }

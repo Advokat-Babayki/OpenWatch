@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.openwatch.app.R
+import com.openwatch.core.ActivityDay
 import com.openwatch.core.BatteryState
 import com.openwatch.core.ConnectionState
 import com.openwatch.core.ConnectionStatus
@@ -39,6 +40,8 @@ fun HealthScreen(
     battery: BatteryState?,
     heartActive: Boolean,
     heartRaw: String?,
+    heartBpm: Int?,
+    activity: ActivityDay?,
     activityRaw: String?,
     onStartHeart: () -> Unit,
     onStopHeart: () -> Unit,
@@ -98,6 +101,13 @@ fun HealthScreen(
                         Text(stringResource(R.string.start))
                     }
                 }
+                heartBpm?.let {
+                    Text(
+                        text = stringResource(R.string.possible_heart_rate, it),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
                 heartRaw?.let {
                     Text(
                         text = stringResource(R.string.raw_payload),
@@ -123,6 +133,46 @@ fun HealthScreen(
                     Icon(Icons.Filled.DirectionsWalk, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.activity_sync))
+                }
+                if (activity != null) {
+                    val totalSteps = activity.hours.sumOf { it.steps }
+                    val totalDistance = activity.hours.sumOf { it.distanceRaw }
+                    val totalCalories = activity.hours.sumOf { it.caloriesRaw }
+                    Text(
+                        text = stringResource(
+                            R.string.activity_for_date,
+                            "%04d-%02d-%02d".format(activity.year, activity.month, activity.day),
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StatTile(stringResource(R.string.steps), totalSteps.toString(), Modifier.weight(1f))
+                        StatTile(stringResource(R.string.distance), totalDistance.toString(), Modifier.weight(1f))
+                        StatTile(stringResource(R.string.calories), totalCalories.toString(), Modifier.weight(1f))
+                    }
+                    val nonZero = activity.hours.filter { it.steps > 0 || it.distanceRaw > 0 || it.caloriesRaw > 0 }
+                    if (nonZero.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.activity_empty_slots),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        nonZero.forEach { hour ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text("%02d:00".format(hour.hour), style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    "${hour.steps} · ${hour.distanceRaw} · ${hour.caloriesRaw}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
                 }
                 activityRaw?.let {
                     Text(

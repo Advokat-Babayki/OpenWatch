@@ -215,6 +215,11 @@ fun DeviceScreen(
                             )
                         }
                     }
+                    Text(
+                        text = stringResource(R.string.face_select_unconfirmed),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
                 }
             }
         }

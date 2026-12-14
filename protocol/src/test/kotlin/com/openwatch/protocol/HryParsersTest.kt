@@ -42,6 +42,41 @@ class HryParsersTest {
     }
 
     @Test
+    fun `parses captured 22-byte capability block`() {
+        val real = Hry.parseHex("AACFE0819FB7BC0000000000000030664108CF100000")
+        val features = HryParsers.features(real)
+        assertNotNull(features)
+        assertEquals(22, features.byteCount)
+        assertTrue(Feature.WATCHFACE_SET in features)
+        assertTrue(Feature.WATCHFACE_CUSTOM in features)
+        assertTrue(Feature.WATCHFACE_PUSH in features)
+        assertTrue(Feature.BLOOD_OXYGEN in features)
+        assertTrue(Feature.PUSH_CALL in features)
+        assertTrue(Feature.SOS in features)
+        assertTrue(Feature.RAISE_WAKE in features)
+        assertTrue(Feature.DEVICE_INFO in features)
+        assertTrue(Feature.DRINK_WATER in features)
+        assertTrue(Feature.WEATHER_7DAY in features)
+        assertTrue(Feature.USER_NAME in features)
+        assertTrue(Feature.OTA in features)
+        assertTrue(Feature.BMP_565 in features)
+        assertTrue(Feature.CODE_8BYTES in features)
+        assertTrue(Feature.MAC_XOR55 in features)
+    }
+
+    @Test
+    fun `trims repeated header from 26-byte capability read`() {
+        val payload = Hry.parseHex("AACFE0819FB7BC0000000000000030664108CF100000AACFE081")
+        val features = HryParsers.features(payload)
+        assertNotNull(features)
+        assertEquals(22, features.byteCount)
+        assertEquals("AA CF E0 81", features.trailingHex)
+        assertTrue(Feature.SCREEN_ON_TIME !in features)
+        assertTrue(Feature.SLEEP_UI !in features)
+        assertTrue(Feature.WATCHFACE_SET in features)
+    }
+
+    @Test
     fun `short capability block is rejected`() {
         assertEquals(null, HryParsers.features(ByteArray(26)))
     }
@@ -88,6 +123,227 @@ class HryParsersTest {
         assertEquals(5, faces.codes.size)
         assertEquals(86016L, faces.backgroundLimitBytes)
         assertEquals(53248L, faces.faceLimitBytes)
+    }
+
+    @Test
+    fun `parses settings TLV`() {
+        val payload = Hry.parseHex(
+            "0102030405" +
+                "0200001F40" +
+                "0602020B01" +
+                "0B00" +
+                "0E00",
+        )
+        val settings = HryParsers.settings(payload)
+        assertNotNull(settings)
+        assertEquals(8000, settings.stepGoal)
+        assertEquals(11, settings.languageCode)
+        assertEquals(true, settings.hour24)
+        assertEquals(false, settings.wearOnLeft)
+        assertEquals(true, settings.androidFlag)
+        assertEquals(true, settings.vibration)
+        assertEquals(0, settings.temperatureUnit)
+    }
+
+    @Test
+    fun `parses five byte alarms`() {
+        val time = HryTime.encode(java.time.LocalDateTime.of(2026, 12, 14, 7, 30))
+        val payload = time + byteArrayOf(0x7F)
+        val list = HryParsers.alarms(payload)
+        assertEquals(1, list.alarms.size)
+        val alarm = list.alarms[0]
+        assertEquals(2026, alarm.year)
+        assertEquals(12, alarm.month)
+        assertEquals(14, alarm.day)
+        assertEquals(7, alarm.hour)
+        assertEquals(30, alarm.minute)
+        assertEquals(0x7F, alarm.repeatMask)
+    }
+
+    @Test
+    fun `parses 194 byte hourly activity`() {
+        val payload = ByteArray(194)
+        // 2026-12-14: b0 = ((26<<1)|(12>>3)) = 53, b1 = ((12&7)<<5)|14 = 206
+        payload[0] = 0x35
+        payload[1] = 0x8E.toByte()
+        payload[2] = 0
+        payload[3] = 100
+        payload[4] = 0
+        payload[5] = 200.toByte()
+        payload[6] = 0
+        payload[7] = 0
+        payload[8] = 1
+        payload[9] = 0x2C
+        payload[10] = 0
+        payload[11] = 2
+        payload[12] = 0
+        payload[13] = 3
+        payload[14] = 0
+        payload[15] = 0
+        payload[16] = 0
+        payload[17] = 4
+        val day = HryParsers.activity(payload)
+        assertNotNull(day)
+        assertEquals(2026, day.year)
+        assertEquals(12, day.month)
+        assertEquals(14, day.day)
+        assertEquals(24, day.hours.size)
+        assertEquals(100, day.hours[0].steps)
+        assertEquals(200, day.hours[0].distanceRaw)
+        assertEquals(300L, day.hours[0].caloriesRaw)
+        assertEquals(2, day.hours[1].steps)
+    }
+
+    @Test
+    fun `parses notification nibbles`() {
+        val payload = ByteArray(14)
+        payload[0] = 0x33
+        payload[13] = 0x30
+        val result = HryParsers.notificationSettings(payload)
+        assertEquals(24, result.channels.size)
+        assertTrue(result.channels[0].show)
+        assertTrue(result.channels[0].enabled)
+        assertTrue(result.channels[1].show)
+        assertEquals(true, result.maxShow)
+        assertEquals(true, result.maxEnabled)
+    }
+
+    @Test
+    fun `parses custom face and ota identity`() {
+        val face = ByteArray(17)
+        Hry.parseHex("0018000000000007").copyInto(face, 0)
+        face[8] = 0; face[9] = 30
+        face[10] = 0; face[11] = 40
+        face[12] = 0xFF.toByte(); face[13] = 0xFF.toByte()
+        face[14] = 4; face[15] = 1; face[16] = 2
+        val parsedFace = HryParsers.customFace(face)
+        assertNotNull(parsedFace)
+        assertEquals("0018000000000007", parsedFace.faceCode)
+        assertEquals(30, parsedFace.x)
+        assertEquals(40, parsedFace.y)
+        assertEquals(0xFFFF, parsedFace.color)
+
+        val identity = Hry.parseHex(
+            "69D6029A" +
+                "0456312E3338453339425F58382D5A4A425F57425B57617463682031302050726F204D61785D5F" +
+                "535374796C65315F323430783239365F48727946696E65",
+        )
+        val ota = HryParsers.otaIdentity(identity)
+        assertNotNull(ota)
+        assertEquals("69 D6 02 9A", ota.opaquePrefixHex)
+        assertEquals("V1.3", ota.firmware)
+        assertEquals("E39B_X8-ZJB_WB[Watch 10 Pro Max]_SStyle1_240x296_HryFine", ota.project)
+    }
+
+    @Test
+    fun `parses two byte face codes`() {
+        val payload = ByteArray(1 + 2 + 2 + 2 + 8)
+        payload[0] = 2
+        payload[1] = 0; payload[2] = 1
+        payload[3] = 0; payload[4] = 2
+        payload[5] = 0; payload[6] = 3
+        payload[7] = 0; payload[8] = 1; payload[9] = 0x50.toByte(); payload[10] = 0
+        payload[11] = 0; payload[12] = 0; payload[13] = 0xD0.toByte(); payload[14] = 0
+        val faces = HryParsers.watchFaces(payload, codeBytes = 2)
+        assertNotNull(faces)
+        assertEquals(2, faces.count)
+        assertEquals("0001", faces.activeCode)
+        assertEquals(listOf("0002", "0003"), faces.codes)
+        assertEquals(2, faces.codeBytes)
+        assertEquals(86016L, faces.backgroundLimitBytes)
+        assertEquals(53248L, faces.faceLimitBytes)
+    }
+
+    @Test
+    fun `parses captured settings from the watch`() {
+        val payload = Hry.parseHex(
+            "01A45A08000200001388030000000F0108167F040101010101010101010101" +
+                "0501052801E00601020B01070101E00528080000003C01E005280900052801E00B000C000E000000",
+        )
+        val settings = HryParsers.settings(payload)
+        assertNotNull(settings)
+        assertEquals(5000, settings.stepGoal)
+        assertEquals(11, settings.languageCode)
+        assertEquals(true, settings.hour24)
+        assertEquals(true, settings.wearOnLeft)
+        assertEquals(true, settings.androidFlag)
+        assertEquals(true, settings.vibration)
+        assertEquals(1320, settings.sleep?.startMinutes)
+        assertEquals(480, settings.sleep?.endMinutes)
+        assertEquals(480, settings.raiseWake?.startMinutes)
+        assertEquals(1320, settings.raiseWake?.endMinutes)
+        assertEquals(0, settings.autoHeart?.switchRaw)
+        assertEquals(1320, settings.dnd?.startMinutes)
+        assertEquals(15, settings.sedentary?.threshold)
+        assertEquals(45, settings.sedentary?.intervalMinutes)
+    }
+
+    @Test
+    fun `parses captured alarms from the watch`() {
+        val payload = Hry.parseHex("6B1A60001F6B1A70001F6B1A67801F")
+        val list = HryParsers.alarms(payload)
+        assertEquals(3, list.alarms.size)
+        assertEquals(6, list.alarms[0].hour)
+        assertEquals(0, list.alarms[0].minute)
+        assertEquals(7, list.alarms[1].hour)
+        assertEquals(30, list.alarms[2].minute)
+        assertEquals(0x1F, list.alarms[2].repeatMask)
+    }
+
+    @Test
+    fun `parses captured 194 byte activity from the watch`() {
+        val payload = Hry.parseHex(
+            "358E000A00070000010D" + "00".repeat(184),
+        )
+        val day = HryParsers.activity(payload)
+        assertNotNull(day)
+        assertEquals(2026, day.year)
+        assertEquals(12, day.month)
+        assertEquals(14, day.day)
+        assertEquals(10, day.hours[0].steps)
+        assertEquals(7, day.hours[0].distanceRaw)
+        assertEquals(269L, day.hours[0].caloriesRaw)
+    }
+
+    @Test
+    fun `parses captured faces and custom face`() {
+        val faces = Hry.parseHex(
+            "0400000001000004FD00000101000004EF000000010000050200000001000004FD" +
+                "00000001000004DD0001900000014000",
+        )
+        val parsed = HryParsers.watchFaces(faces, codeBytes = 8)
+        assertNotNull(parsed)
+        assertEquals(4, parsed.count)
+        assertEquals("00000001000004FD", parsed.activeCode)
+        assertEquals(4, parsed.codes.size)
+        assertEquals(102400L, parsed.backgroundLimitBytes)
+        assertEquals(81920L, parsed.faceLimitBytes)
+
+        val custom = Hry.parseHex("0000000100000000001E001EFFFF040102")
+        val face = HryParsers.customFace(custom)
+        assertNotNull(face)
+        assertEquals("0000000100000000", face.faceCode)
+        assertEquals(30, face.x)
+        assertEquals(30, face.y)
+        assertEquals(0xFFFF, face.color)
+    }
+
+    @Test
+    fun `parses captured heart rate samples`() {
+        val short = HryParsers.heartRate(
+            Hry.parseHex("358E000100005C5200000047"),
+        )
+        assertNotNull(short)
+        assertEquals(2026, short.year)
+        assertEquals(1, short.samples.size)
+        assertEquals(71, short.samples[0].bpm)
+
+        val history = HryParsers.heartRate(
+            Hry.parseHex("358E0003000007F300000047000009E80000004600005C5200000047"),
+        )
+        assertNotNull(history)
+        assertEquals(3, history.samples.size)
+        assertEquals(listOf(71, 70, 71), history.samples.map { it.bpm })
     }
 
     @Test

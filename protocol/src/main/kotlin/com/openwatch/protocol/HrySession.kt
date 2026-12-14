@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 interface FrameLink {
@@ -31,6 +32,7 @@ class HrySession(
         val key: Int,
         val expectData: Boolean,
         val result: CompletableDeferred<CommandOutcome>,
+        val ackReceived: AtomicBoolean = AtomicBoolean(false),
     )
 
     private val mutex = Mutex()
@@ -67,7 +69,15 @@ class HrySession(
         try {
             val encoded = HryCodec.encode(frame)
             link.write(encoded)
-            val outcome = withTimeoutOrNull(timeoutMs) { request.result.await() } ?: CommandOutcome.Timeout
+            val received = withTimeoutOrNull(timeoutMs) { request.result.await() }
+            // A device may ACK a query before sending the data frame. Keep waiting for the data;
+            // an ACK alone is only a fallback result after the timeout.
+            val outcome = received
+                ?: if (request.ackReceived.get()) {
+                    CommandOutcome.Acked(frame.command, frame.key)
+                } else {
+                    CommandOutcome.Timeout
+                }
             if (outcome is CommandOutcome.Data) {
                 // The vendor app acknowledges received data frames; without this the watch may repeat them.
                 runCatching {
@@ -82,19 +92,25 @@ class HrySession(
         }
     }
 
+    /** Acknowledge an unsolicited data frame (for example an activity history block). */
+    suspend fun acknowledge(command: Int, key: Int) {
+        runCatching { link.write(HryCodec.encodeAck(command, key, status = 1, auxiliary = 0)) }
+    }
+
     private fun dispatch(message: Incoming) {
         when (message) {
             is Incoming.Ack -> {
                 val ack = message.ack
                 val request = pending.get()
                 if (request != null && ack.command == request.command && (ack.key == request.key || ack.key == 0)) {
-                    request.result.complete(
-                        if (ack.isSuccess) {
-                            CommandOutcome.Acked(ack.command, ack.key)
-                        } else {
-                            CommandOutcome.Failed("ACK status ${ack.status}")
-                        },
-                    )
+                    if (!ack.isSuccess) {
+                        request.result.complete(CommandOutcome.Failed("ACK status ${ack.status}"))
+                    } else if (request.expectData) {
+                        // Do not complete: a DF response may follow. A repeated ACK is ignored.
+                        request.ackReceived.set(true)
+                    } else {
+                        request.result.complete(CommandOutcome.Acked(ack.command, ack.key))
+                    }
                 }
             }
             is Incoming.Frame -> {

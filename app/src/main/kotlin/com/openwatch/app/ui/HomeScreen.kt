@@ -42,6 +42,7 @@ import com.openwatch.core.ConnectionState
 import com.openwatch.core.ConnectionStatus
 import com.openwatch.core.DeviceInfo
 import com.openwatch.core.Features
+import com.openwatch.core.WatchSnapshot
 
 @Composable
 fun HomeScreen(
@@ -49,12 +50,15 @@ fun HomeScreen(
     battery: BatteryState?,
     info: DeviceInfo?,
     features: Features?,
+    snapshot: WatchSnapshot,
     lastSyncAt: Long?,
+    refreshingData: Boolean,
     onOpenScan: () -> Unit,
     onSync: () -> Unit,
     onFind: () -> Unit,
     onTest: () -> Unit,
     onReconnect: () -> Unit,
+    onRefreshData: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -105,6 +109,38 @@ fun HomeScreen(
                             onClick = onTest,
                             modifier = Modifier.weight(1f),
                         )
+                    }
+                }
+            }
+        }
+        item {
+            SectionCard(title = stringResource(R.string.alarms)) {
+                val alarms = snapshot.alarms
+                if (alarms == null) {
+                    EmptyHint(stringResource(R.string.alarms_not_read))
+                    OutlinedButton(
+                        onClick = onRefreshData,
+                        enabled = state.status == ConnectionStatus.READY && !refreshingData,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.read_data))
+                    }
+                } else if (alarms.alarms.isEmpty()) {
+                    Text("0")
+                } else {
+                    alarms.alarms.forEach { alarm ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                text = "%02d:%02d".format(alarm.hour, alarm.minute),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                text = stringResource(R.string.alarm_repeat, alarm.repeatMask),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }

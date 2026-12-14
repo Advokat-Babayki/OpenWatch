@@ -25,6 +25,7 @@ object Hry {
     const val KEY_LANGUAGE = 0x15
     const val KEY_WATER = 0x21
     const val KEY_STEP_GOAL = 0x03
+    const val KEY_SEDENTARY = 0x14
 
     fun hex(bytes: ByteArray): String =
         bytes.joinToString(" ") { String.format(Locale.US, "%02X", it.toInt() and 0xFF) }

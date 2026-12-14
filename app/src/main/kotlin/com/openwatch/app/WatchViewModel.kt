@@ -14,6 +14,8 @@ import com.openwatch.core.NotificationApp
 import com.openwatch.core.ScannedWatch
 import com.openwatch.core.WatchEvent
 import com.openwatch.core.WatchLanguages
+import com.openwatch.protocol.Hry
+import com.openwatch.protocol.HryParsers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -38,6 +40,7 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
     val info = watch.info
     val features = watch.features
     val faces = watch.faces
+    val snapshot = watch.snapshot
     val lastSyncAt = watch.lastSyncAt
     val logs = container.logs
     val settings = appSettings.settings
@@ -55,8 +58,14 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
     private val _heartRateActive = MutableStateFlow(false)
     val heartRateActive: StateFlow<Boolean> = _heartRateActive.asStateFlow()
 
+    private val _heartRateBpm = MutableStateFlow<Int?>(null)
+    val heartRateBpm: StateFlow<Int?> = _heartRateBpm.asStateFlow()
+
     private val _lastActivityRaw = MutableStateFlow<String?>(null)
     val lastActivityRaw: StateFlow<String?> = _lastActivityRaw.asStateFlow()
+
+    private val _refreshingSnapshot = MutableStateFlow(false)
+    val refreshingSnapshot: StateFlow<Boolean> = _refreshingSnapshot.asStateFlow()
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
@@ -69,7 +78,13 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             watch.events.collect { event ->
                 when (event) {
-                    is WatchEvent.HeartRateRaw -> _lastHeartRateRaw.value = event.hex
+                    is WatchEvent.HeartRateRaw -> {
+                        _lastHeartRateRaw.value = event.hex
+                        val parsed = runCatching { HryParsers.heartRate(Hry.parseHex(event.hex)) }.getOrNull()
+                        _heartRateBpm.value = parsed?.samples?.lastOrNull()?.bpm
+                            ?: event.hex.replace(" ", "").chunked(2).lastOrNull()
+                                ?.toIntOrNull(16)?.takeIf { it in 30..220 }
+                    }
                     is WatchEvent.ActivityBlock -> _lastActivityRaw.value = event.hex
                     WatchEvent.FindPhone -> ringPhone()
                     WatchEvent.MediaNext -> dispatchMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
@@ -98,6 +113,15 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
             ) {
                 runCatching { WatchService.start(getApplication<Application>()) }
                 runCatching { watch.connect(saved.lastAddress, saved.lastName) }
+            }
+        }
+        viewModelScope.launch {
+            watch.snapshot.collect { snapshot ->
+                val parsed = snapshot.settings ?: return@collect
+                val current = appSettings.settings.value
+                parsed.stepGoal?.takeIf { it != current.stepGoal }?.let { appSettings.setStepGoal(it) }
+                parsed.languageCode?.takeIf { it != current.languageCode }?.let { appSettings.setLanguage(it) }
+                parsed.hour24?.takeIf { it != current.use24Hour }?.let { appSettings.set24Hour(it) }
             }
         }
     }
@@ -162,15 +186,46 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    fun selectFace(code: String) = launchAction(
+        getApplication<Application>().getString(R.string.msg_face_selected),
+    ) {
+        watch.selectWatchFace(code)
+    }
+
+    fun refreshAllData() {
+        if (_refreshingSnapshot.value) return
+        viewModelScope.launch {
+            _refreshingSnapshot.value = true
+            try {
+                val results = watch.refreshSnapshot()
+                watch.snapshot.value.settings?.let { parsed ->
+                    parsed.stepGoal?.let { appSettings.setStepGoal(it) }
+                    parsed.languageCode?.let { appSettings.setLanguage(it) }
+                    parsed.hour24?.let { appSettings.set24Hour(it) }
+                }
+                val data = results.count { it.outcome is CommandOutcome.Data }
+                _messages.emit(
+                    getApplication<Application>().getString(R.string.msg_snapshot_done, data, results.size),
+                )
+            } catch (error: Exception) {
+                _messages.emit(describe(CommandOutcome.Failed(error.message ?: "error"), ""))
+            } finally {
+                _refreshingSnapshot.value = false
+            }
+        }
+    }
+
     fun requestActivity() {
         viewModelScope.launch {
             val outcome = runCatching { watch.requestActivity() }
                 .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
-            if (outcome is CommandOutcome.Data) {
+            if (outcome is CommandOutcome.Data && outcome.payload.size >= 194) {
                 _lastActivityRaw.value = outcome.payload.joinToString(" ") { "%02X".format(it) }
                 _messages.emit(
                     getApplication<Application>().getString(R.string.msg_activity_received, outcome.payload.size),
                 )
+            } else if (outcome.isSuccess) {
+                _messages.emit(getApplication<Application>().getString(R.string.msg_activity_requested))
             } else {
                 _messages.emit(describe(outcome, ""))
             }
@@ -179,6 +234,7 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startHeartRate() {
         _lastHeartRateRaw.value = null
+        _heartRateBpm.value = null
         _heartRateActive.value = true
         launchAction(getApplication<Application>().getString(R.string.msg_heart_started)) {
             watch.setHeartRateSensor(true)
@@ -230,6 +286,39 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
                 .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
             if (outcome.isSuccess) appSettings.setStepGoal(goal)
             _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.goal_saved)))
+        }
+    }
+
+    fun setWaterEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            val water = watch.snapshot.value.water
+            val outcome = runCatching {
+                watch.setWaterReminder(
+                    enabled = enabled,
+                    startHour = water?.startHour ?: 8,
+                    endHour = water?.endHour ?: 22,
+                    intervalMinutes = water?.intervalMinutes ?: 60,
+                    daysMask = water?.repeatMask ?: 0x7F,
+                )
+            }.getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.msg_water_saved)))
+        }
+    }
+
+    fun setSedentaryEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            val sedentary = watch.snapshot.value.sedentary ?: watch.snapshot.value.settings?.sedentary
+            val outcome = runCatching {
+                watch.setSedentary(
+                    startHour = sedentary?.startHour ?: 8,
+                    endHour = sedentary?.endHour ?: 22,
+                    intervalMinutes = sedentary?.intervalMinutes ?: 45,
+                    threshold = sedentary?.threshold ?: 15,
+                    daysMask = sedentary?.repeatMask ?: 0x7F,
+                    enabled = enabled,
+                )
+            }.getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.msg_sedentary_saved)))
         }
     }
 

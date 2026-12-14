@@ -130,6 +130,10 @@ enum class Feature(
 data class Features(
     val rawHex: String,
     val enabled: Set<Feature>,
+    /** Number of meaningful capability bytes after trimming a repeated header/trailer. */
+    val byteCount: Int = 27,
+    /** Optional repeated header or other uninterpreted bytes after the capability block. */
+    val trailingHex: String = "",
 ) {
     operator fun contains(feature: Feature): Boolean = feature in enabled
 }
@@ -140,6 +144,7 @@ data class WatchFaces(
     val codes: List<String>,
     val backgroundLimitBytes: Long?,
     val faceLimitBytes: Long?,
+    val codeBytes: Int = 8,
 )
 
 sealed interface CommandOutcome {
@@ -181,6 +186,7 @@ interface WatchDevice {
     val info: StateFlow<DeviceInfo?>
     val features: StateFlow<Features?>
     val faces: StateFlow<WatchFaces?>
+    val snapshot: StateFlow<WatchSnapshot>
     val events: SharedFlow<WatchEvent>
     val logs: SharedFlow<LogEntry>
     val lastSyncAt: StateFlow<Long?>
@@ -201,6 +207,26 @@ interface WatchDevice {
     suspend fun setStepGoal(steps: Int): CommandOutcome
     suspend fun setHeartRateSensor(enabled: Boolean): CommandOutcome
     suspend fun requestActivity(): CommandOutcome
+    suspend fun refreshSnapshot(): List<QueryResult>
+    suspend fun selectWatchFace(codeHex: String): CommandOutcome
+    suspend fun setSedentary(
+        startHour: Int,
+        endHour: Int,
+        intervalMinutes: Int,
+        threshold: Int = 0,
+        daysMask: Int = 0x7F,
+        enabled: Boolean = true,
+    ): CommandOutcome
+    suspend fun setWaterReminder(
+        enabled: Boolean,
+        startHour: Int,
+        endHour: Int,
+        intervalMinutes: Int,
+        daysMask: Int = 0x7F,
+    ): CommandOutcome
+    suspend fun setUnits(metric: Boolean): CommandOutcome
+    suspend fun startSpo2(enabled: Boolean): CommandOutcome
+    suspend fun startBloodPressure(enabled: Boolean): CommandOutcome
 }
 
 data class WatchLanguage(

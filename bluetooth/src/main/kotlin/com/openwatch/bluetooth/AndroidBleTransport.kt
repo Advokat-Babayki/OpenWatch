@@ -18,6 +18,7 @@ import com.openwatch.protocol.Hry
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -41,6 +42,7 @@ sealed interface TransportEvent {
         val hardware: String? = null,
         val serial: String? = null,
     ) : TransportEvent
+    data class FeatureBlock(val bytes: ByteArray, val source: String) : TransportEvent
     data class Ready(val rx: UUID, val tx: UUID, val mtu: Int) : TransportEvent
     data class Disconnected(val reason: String) : TransportEvent
 }
@@ -64,6 +66,7 @@ class AndroidBleTransport(
         val SERIAL: UUID = UUID.fromString("00002a25-0000-1000-8000-00805f9b34fb")
         val FIRMWARE: UUID = UUID.fromString("00002a26-0000-1000-8000-00805f9b34fb")
         val HARDWARE: UUID = UUID.fromString("00002a27-0000-1000-8000-00805f9b34fb")
+        val SOFTWARE: UUID = UUID.fromString("00002a28-0000-1000-8000-00805f9b34fb")
 
         private val STANDARD_INFO = listOf(
             MANUFACTURER to "manufacturer",
@@ -88,6 +91,7 @@ class AndroidBleTransport(
     @Volatile private var txCharacteristic: BluetoothGattCharacteristic? = null
     @Volatile private var ready: CompletableDeferred<Unit>? = null
     @Volatile private var descriptorWrite: CompletableDeferred<Unit>? = null
+    @Volatile private var writeWaiter: CompletableDeferred<Unit>? = null
     @Volatile private var mtu: Int = 23
     private val terminated = AtomicBoolean(false)
 
@@ -127,17 +131,37 @@ class AndroidBleTransport(
             } else {
                 BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
             }
-            val accepted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                gatt.writeCharacteristic(characteristic, bytes, writeType) == BluetoothStatusCodes.SUCCESS
-            } else {
-                @Suppress("DEPRECATION")
-                run {
-                    characteristic.writeType = writeType
-                    characteristic.value = bytes
-                    gatt.writeCharacteristic(characteristic)
+            var lastError: Exception? = null
+            for (attempt in 0 until 3) {
+                val waiter = CompletableDeferred<Unit>()
+                writeWaiter = waiter
+                val accepted = try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        gatt.writeCharacteristic(characteristic, bytes, writeType) == BluetoothStatusCodes.SUCCESS
+                    } else {
+                        @Suppress("DEPRECATION")
+                        run {
+                            characteristic.writeType = writeType
+                            characteristic.value = bytes
+                            gatt.writeCharacteristic(characteristic)
+                        }
+                    }
+                } catch (error: Exception) {
+                    lastError = error
+                    false
                 }
+                if (accepted) {
+                    // One GATT operation at a time: wait for the stack callback before the next write.
+                    if (withTimeoutOrNull(2_000) { waiter.await() } == null) {
+                        log(LogEntry.Direction.SYSTEM, "write callback timeout", "continuing after 2 s")
+                    }
+                    writeWaiter = null
+                    return@withLock
+                }
+                writeWaiter = null
+                delay(200L * (attempt + 1))
             }
-            if (!accepted) throw IOException("writeCharacteristic rejected")
+            throw IOException("writeCharacteristic rejected after retries", lastError)
         }
     }
 
@@ -222,6 +246,11 @@ class AndroidBleTransport(
             val percent = battery[0].toInt() and 0xFF
             if (percent in 0..100) eventFlow.tryEmit(TransportEvent.Battery(percent))
             log(LogEntry.Direction.RX, "battery", "$percent%")
+        }
+        val capabilities = readCharacteristic(gatt, SOFTWARE)
+        if (capabilities != null && capabilities.isNotEmpty()) {
+            log(LogEntry.Direction.RX, "2A28 capabilities", Hry.hex(capabilities))
+            eventFlow.tryEmit(TransportEvent.FeatureBlock(capabilities, "2A28"))
         }
         val values = mutableMapOf<UUID, String?>()
         for ((uuid, _) in STANDARD_INFO) {
@@ -315,6 +344,20 @@ class AndroidBleTransport(
         override fun onMtuChanged(gatt: BluetoothGatt, newMtu: Int, status: Int) {
             if (status == BluetoothGatt.GATT_SUCCESS) mtu = newMtu
             log(LogEntry.Direction.SYSTEM, "mtu", "$newMtu status=$status")
+        }
+
+        override fun onCharacteristicWrite(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            status: Int,
+        ) {
+            if (characteristic.uuid == rxCharacteristic?.uuid) {
+                writeWaiter?.complete(Unit)
+                writeWaiter = null
+            }
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                log(LogEntry.Direction.SYSTEM, "write status", "$status ${characteristic.uuid}")
+            }
         }
 
         override fun onDescriptorWrite(

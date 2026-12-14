@@ -67,6 +67,8 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
     val info by viewModel.info.collectAsStateWithLifecycle()
     val features by viewModel.features.collectAsStateWithLifecycle()
     val faces by viewModel.faces.collectAsStateWithLifecycle()
+    val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
+    val refreshingSnapshot by viewModel.refreshingSnapshot.collectAsStateWithLifecycle()
     val lastSyncAt by viewModel.lastSyncAt.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val seenApps by viewModel.seenApps.collectAsStateWithLifecycle()
@@ -75,6 +77,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
     val scanning by viewModel.scanning.collectAsStateWithLifecycle()
     val heartActive by viewModel.heartRateActive.collectAsStateWithLifecycle()
     val heartRaw by viewModel.lastHeartRateRaw.collectAsStateWithLifecycle()
+    val heartBpm by viewModel.heartRateBpm.collectAsStateWithLifecycle()
     val activityRaw by viewModel.lastActivityRaw.collectAsStateWithLifecycle()
 
     var showScan by remember { mutableStateOf(false) }
@@ -211,7 +214,9 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     battery = battery,
                     info = info,
                     features = features,
+                    snapshot = snapshot,
                     lastSyncAt = lastSyncAt,
+                    refreshingData = refreshingSnapshot,
                     onOpenScan = {
                         showScan = true
                         requireBle { viewModel.startScan() }
@@ -220,6 +225,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     onFind = viewModel::findWatch,
                     onTest = viewModel::testNotification,
                     onReconnect = { requireBle { viewModel.reconnect() } },
+                    onRefreshData = viewModel::refreshAllData,
                 )
             }
             composable("device") {
@@ -259,6 +265,8 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     battery = battery,
                     heartActive = heartActive,
                     heartRaw = heartRaw,
+                    heartBpm = heartBpm,
+                    activity = snapshot.activity,
                     activityRaw = activityRaw,
                     onStartHeart = viewModel::startHeartRate,
                     onStopHeart = viewModel::stopHeartRate,
@@ -269,12 +277,16 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                 SettingsScreen(
                     settings = settings,
                     logs = logs,
+                    snapshot = snapshot,
                     connected = connected,
+                    refreshing = refreshingSnapshot,
                     version = BuildConfig.VERSION_NAME,
+                    onRefreshAll = viewModel::refreshAllData,
                     onAutoConnect = viewModel::setAutoConnect,
                     onLanguage = viewModel::applyLanguage,
                     on24Hour = viewModel::apply24Hour,
                     onStepGoal = viewModel::applyStepGoal,
+                    onWaterEnabled = viewModel::setWaterEnabled,
                     onDisconnect = viewModel::disconnect,
                     onClearLogs = viewModel::clearLogs,
                     onExport = exportLogs,

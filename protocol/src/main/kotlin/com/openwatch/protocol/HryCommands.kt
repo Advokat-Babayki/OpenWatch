@@ -67,14 +67,20 @@ object HryCommands {
     fun setHeartRate(enabled: Boolean): HryFrame =
         HryFrame(Hry.CMD_SETTINGS, Hry.KEY_HEART_RATE, byteArrayOf(if (enabled) 1 else 0))
 
-    fun waterReminder(startHour: Int, endHour: Int, intervalMinutes: Int, daysMask: Int = EVERYDAY_MASK): HryFrame {
+    fun waterReminder(
+        startHour: Int,
+        endHour: Int,
+        intervalMinutes: Int,
+        daysMask: Int = EVERYDAY_MASK,
+        enabled: Boolean = true,
+    ): HryFrame {
         val bucket = (intervalMinutes / 15).coerceIn(1, 15)
         return HryFrame(
             Hry.CMD_SETTINGS,
             Hry.KEY_WATER,
             byteArrayOf(
                 0,
-                1,
+                if (enabled) 1 else 0,
                 bucket.toByte(),
                 startHour.coerceIn(0, 23).toByte(),
                 endHour.coerceIn(0, 23).toByte(),
@@ -103,9 +109,54 @@ object HryCommands {
     fun queryFeatures(): HryFrame = HryFrame(Hry.CMD_FEATURES, 0x00, ByteArray(0))
     fun queryDeviceInfo(): HryFrame = HryFrame(Hry.CMD_INFO, 0x00, ByteArray(0))
     fun queryWatchFaces(): HryFrame = HryFrame(Hry.CMD_FACE, 0x01, ByteArray(0))
+    fun queryCustomFace(): HryFrame = HryFrame(Hry.CMD_FACE, 0x04, ByteArray(0))
+    fun selectWatchFace(code: ByteArray): HryFrame = HryFrame(Hry.CMD_FACE, 0x03, code)
     fun queryAlarms(): HryFrame = HryFrame(0x08, 0x00, ByteArray(0))
     fun querySettings(): HryFrame = HryFrame(0x09, 0x00, ByteArray(0))
+    fun queryTodayActivity(): HryFrame = HryFrame(Hry.CMD_ACTIVITY, 0x0A, ByteArray(0))
     fun startActivitySync(): HryFrame = HryFrame(Hry.CMD_ACTIVITY, 0x07, ByteArray(0))
+    fun queryWaterReminder(): HryFrame = HryFrame(0x11, 0x00, ByteArray(0))
+    fun queryNotificationSettings(): HryFrame = HryFrame(0x18, 0x00, ByteArray(0))
+    fun querySedentaryReminder(): HryFrame = HryFrame(0x14, 0x00, ByteArray(0))
+    fun queryOtaIdentity(): HryFrame = HryFrame(0x13, 0x01, ByteArray(0))
+    fun queryProductIdentity(): HryFrame = HryFrame(0x20, 0x00, ByteArray(0))
+    fun queryBtState(): HryFrame = HryFrame(Hry.CMD_SETTINGS, 0x3C, ByteArray(0))
+    fun querySocialTypes(): HryFrame = HryFrame(0x1A, 0x03, ByteArray(0))
+    fun queryPaymentTypes(): HryFrame = HryFrame(0x1A, 0x05, ByteArray(0))
+    fun queryPowerSave(): HryFrame = HryFrame(0x1A, 0x07, ByteArray(0))
+    fun queryMedication(): HryFrame = HryFrame(0x10, 0x00, ByteArray(0))
+    fun setUnits(metric: Boolean = true): HryFrame =
+        HryFrame(Hry.CMD_SETTINGS, 0x1B, byteArrayOf(if (metric) 1 else 0))
+    fun startSpo2(enabled: Boolean): HryFrame =
+        HryFrame(Hry.CMD_SETTINGS, 0x1C, byteArrayOf(if (enabled) 1 else 0))
+    fun startBloodPressure(enabled: Boolean): HryFrame =
+        HryFrame(Hry.CMD_SETTINGS, 0x0E, byteArrayOf(if (enabled) 1 else 0))
+
+    fun setSedentary(
+        startHour: Int,
+        endHour: Int,
+        intervalMinutes: Int,
+        threshold: Int = 0,
+        daysMask: Int = EVERYDAY_MASK,
+        enabled: Boolean = true,
+    ): HryFrame {
+        val bucket = ((intervalMinutes - 30) / 15).coerceIn(1, 15)
+        val th = threshold.coerceIn(0, 0xFFFF)
+        return HryFrame(
+            Hry.CMD_SETTINGS,
+            Hry.KEY_SEDENTARY,
+            byteArrayOf(
+                0,
+                if (enabled) 1 else 0,
+                (th ushr 8).toByte(),
+                th.toByte(),
+                bucket.toByte(),
+                startHour.coerceIn(0, 23).toByte(),
+                endHour.coerceIn(0, 23).toByte(),
+                daysMask.toByte(),
+            ),
+        )
+    }
 
     private fun truncateUtf8(text: String, maxBytes: Int): ByteArray {
         val bytes = text.toByteArray(Charsets.UTF_8)

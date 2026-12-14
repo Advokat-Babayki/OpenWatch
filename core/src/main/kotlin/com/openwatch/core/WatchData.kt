@@ -1,0 +1,165 @@
+package com.openwatch.core
+
+/** Parsed result of command 09/00. Unknown records are preserved in [extraRecords]. */
+data class WatchSettingsInfo(
+    val rawHex: String,
+    val stepGoal: Int? = null,
+    val languageCode: Int? = null,
+    val hour24: Boolean? = null,
+    val wearOnLeft: Boolean? = null,
+    val androidFlag: Boolean? = null,
+    val vibration: Boolean? = null,
+    val sleep: WindowSetting? = null,
+    val raiseWake: WindowSetting? = null,
+    val autoHeart: WindowSetting? = null,
+    val dnd: WindowSetting? = null,
+    val sedentary: SedentaryReminderInfo? = null,
+    val temperatureUnit: Int? = null,
+    val legacyNotificationFlags: List<Int> = emptyList(),
+    val extraRecords: Map<Int, String> = emptyMap(),
+    val unparsedTailHex: String? = null,
+)
+
+data class WindowSetting(
+    val switchRaw: Int,
+    val startMinutes: Int,
+    val endMinutes: Int,
+)
+
+data class SedentaryReminderInfo(
+    val rawHex: String,
+    val lunchBreakRaw: Int,
+    val switchRaw: Int,
+    val threshold: Int,
+    val intervalMinutes: Int,
+    val startHour: Int,
+    val endHour: Int,
+    val repeatMask: Int,
+) {
+    val enabled: Boolean get() = switchRaw != 0
+}
+
+data class WaterReminderInfo(
+    val rawHex: String,
+    val lunchBreakRaw: Int,
+    val switchRaw: Int,
+    val intervalMinutes: Int,
+    val startHour: Int,
+    val endHour: Int,
+    val repeatMask: Int,
+) {
+    val enabled: Boolean get() = switchRaw != 0
+}
+
+/** A five-byte alarm record: packed time + repeat mask. */
+data class WatchAlarm(
+    val index: Int,
+    val year: Int,
+    val month: Int,
+    val day: Int,
+    val hour: Int,
+    val minute: Int,
+    val serialId: Int,
+    val repeatMask: Int,
+    val rawHex: String,
+) {
+    val enabled: Boolean get() = repeatMask != 0
+}
+
+data class AlarmList(
+    val rawHex: String,
+    val alarms: List<WatchAlarm>,
+)
+
+data class ActivityHour(
+    val hour: Int,
+    val steps: Int,
+    val distanceRaw: Int,
+    val caloriesRaw: Long,
+)
+
+/** 194-byte 05/02 block: date + 24 hourly slots (steps u16, distance u16, calories u32). */
+data class ActivityDay(
+    val rawHex: String,
+    val year: Int,
+    val month: Int,
+    val day: Int,
+    val hours: List<ActivityHour>,
+)
+
+data class HeartRateSample(
+    val timeRaw: Long,
+    val bpm: Int,
+)
+
+/** Candidate 05/04 layout: date, count, then count × (u32 time/offset, u32 bpm). */
+data class HeartRateHistory(
+    val rawHex: String,
+    val year: Int,
+    val month: Int,
+    val day: Int,
+    val samples: List<HeartRateSample>,
+)
+
+data class NotificationChannelSetting(
+    val name: String,
+    val show: Boolean,
+    val enabled: Boolean,
+    val rawNibble: Int,
+)
+
+data class NotificationSettingsInfo(
+    val rawHex: String,
+    val channels: List<NotificationChannelSetting>,
+    val maxShow: Boolean? = null,
+    val maxEnabled: Boolean? = null,
+    val trailingHex: String = "",
+)
+
+/** 0F/04 custom-face configuration, 17 bytes on the confirmed Jieli layout. */
+data class CustomFaceInfo(
+    val rawHex: String,
+    val faceCode: String,
+    val x: Int,
+    val y: Int,
+    val color: Int,
+    val aboveTimeRaw: Int,
+    val belowTimeRaw: Int,
+    val backgroundUpdateRaw: Int,
+)
+
+/** 13/01 update identity: four opaque bytes followed by the F3-style identity strings. */
+data class OtaIdentityInfo(
+    val rawHex: String,
+    val opaquePrefixHex: String,
+    val firmware: String? = null,
+    val project: String? = null,
+)
+
+data class ProductIdentityInfo(
+    val rawHex: String,
+    val text: String? = null,
+)
+
+/** Snapshot of all read-only vendor data, filled by explicit queries. */
+data class WatchSnapshot(
+    val settings: WatchSettingsInfo? = null,
+    val alarms: AlarmList? = null,
+    val activity: ActivityDay? = null,
+    val water: WaterReminderInfo? = null,
+    val faces: WatchFaces? = null,
+    val notifications: NotificationSettingsInfo? = null,
+    val sedentary: SedentaryReminderInfo? = null,
+    val customFace: CustomFaceInfo? = null,
+    val otaIdentity: OtaIdentityInfo? = null,
+    val productIdentity: ProductIdentityInfo? = null,
+    val rawResults: Map<String, String> = emptyMap(),
+    val updatedAt: Long = 0L,
+)
+
+data class QueryResult(
+    val id: String,
+    val outcome: CommandOutcome,
+    val payloadHex: String? = null,
+)
+

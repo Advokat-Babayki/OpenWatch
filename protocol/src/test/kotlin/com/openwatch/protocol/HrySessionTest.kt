@@ -12,6 +12,7 @@ import com.openwatch.core.CommandOutcome
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 private class FakeLink : FrameLink {
@@ -60,6 +61,42 @@ class HrySessionTest {
         assertContentEquals(payload, (outcome as CommandOutcome.Data).payload)
         assertEquals(2, link.writes.size, "request plus automatic data ACK")
         assertEquals(0x19, HryCodec.decodeAck(link.writes[1])?.command)
+    }
+
+    @Test
+    fun `query waits for data after an ack`() = runTest {
+        val link = FakeLink()
+        val session = HrySession(link, backgroundScope)
+        session.start()
+        val payload = Hry.parseHex("AACEE182D982F0000000000000F06640")
+
+        val job = async { session.execute(HryCommands.queryFeatures(), expectData = true, timeoutMs = 1_000) }
+        runCurrent()
+        link.emit(HryCodec.encodeAck(0x19, 0x00, status = 1))
+        runCurrent()
+        assertFalse(job.isCompleted, "ACK must not complete a data query")
+
+        link.emit(HryCodec.encode(0x19, 0x00, payload))
+        runCurrent()
+        val outcome = job.await()
+        assertTrue(outcome is CommandOutcome.Data)
+        assertContentEquals(payload, (outcome as CommandOutcome.Data).payload)
+    }
+
+    @Test
+    fun `ack-only query returns acked after timeout`() = runTest {
+        val link = FakeLink()
+        val session = HrySession(link, backgroundScope)
+        session.start()
+
+        val job = async { session.execute(HryCommands.queryFeatures(), expectData = true, timeoutMs = 100) }
+        runCurrent()
+        link.emit(HryCodec.encodeAck(0x19, 0x00, status = 1))
+        runCurrent()
+        assertFalse(job.isCompleted)
+        advanceTimeBy(200)
+
+        assertTrue(job.await() is CommandOutcome.Acked)
     }
 
     @Test
