@@ -304,4 +304,11 @@
     <string name="msg_spo2_stopped">SpO2 measurement stopped</string>
     <string name="msg_bp_started">Blood pressure measurement started</string>
     <string name="msg_bp_stopped">Blood pressure measurement stopped</string>
+    <string name="steps_of_goal">of %1$d steps</string>
+    <string name="today">Today</string>
+    <string name="bpm_short">bpm</string>
+    <string name="heart_measure_hint">No data</string>
+    <string name="measure_spo2_short">Measure</string>
+    <string name="measure_bp_short">Measure</string>
+    <string name="mmhg_short">mmHg</string>
 </resources>

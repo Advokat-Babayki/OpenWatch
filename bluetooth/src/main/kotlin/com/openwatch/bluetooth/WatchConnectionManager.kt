@@ -32,6 +32,7 @@ import com.openwatch.protocol.HryCommands
 import com.openwatch.protocol.HryFrame
 import com.openwatch.protocol.HryParsers
 import com.openwatch.protocol.HrySession
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -49,6 +50,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -60,6 +62,7 @@ class WatchConnectionManager(
     private var activityRefreshJob: Job? = null
     private var handshakeJob: Job? = null
     private var autoSyncJob: Job? = null
+    @Volatile private var historyEndWaiter: CompletableDeferred<Unit>? = null
     private val refreshMutex = Mutex()
 
     private val appContext = context.applicationContext
@@ -196,6 +199,9 @@ class WatchConnectionManager(
                     frame.command == Hry.CMD_ACTIVITY && frame.key == 0x02 -> {
                         HryParsers.activity(frame.payload)?.let { day -> applyActivity(day) }
                     }
+                    frame.command == Hry.CMD_ACTIVITY && frame.key == 0x08 -> {
+                        historyEndWaiter?.complete(Unit)
+                    }
                     frame.command == Hry.CMD_FACE && frame.key == 0x09 -> {
                         val codeBytes = if (_features.value?.contains(Feature.CODE_8BYTES) == true) 8 else 2
                         HryParsers.watchFaces(frame.payload, codeBytes)?.let { parsed ->
@@ -278,6 +284,33 @@ class WatchConnectionManager(
     private suspend fun handshake() {
         syncTime()
         readDeviceInfo()
+        sessionOrNull()?.let { current ->
+            runCatching {
+                current.execute(
+                    HryCommands.enableRealtimeActivity(true),
+                    expectData = false,
+                    timeoutMs = 5_000,
+                )
+            }
+            runCatching { syncAllActivityHistory() }
+        }
+    }
+
+    private suspend fun syncAllActivityHistory(): CommandOutcome {
+        val current = sessionOrNull() ?: return CommandOutcome.NotConnected
+        val end = CompletableDeferred<Unit>()
+        historyEndWaiter = end
+        return try {
+            val started = current.execute(
+                HryCommands.startActivitySync(),
+                expectData = false,
+                timeoutMs = 5_000,
+            )
+            withTimeoutOrNull(15_000) { end.await() }
+            started
+        } finally {
+            if (historyEndWaiter === end) historyEndWaiter = null
+        }
     }
 
     private fun startActivityRefreshLoop() {
@@ -306,6 +339,10 @@ class WatchConnectionManager(
     }
 
     private fun applyActivity(day: ActivityDay) {
+        val today = LocalDate.now()
+        if (day.year != today.year || day.month != today.monthValue || day.day != today.dayOfMonth) {
+            return
+        }
         _snapshot.update { snap ->
             snap.copy(
                 activity = day,
@@ -782,6 +819,18 @@ class WatchConnectionManager(
 
     override suspend fun setHeartRateSensor(enabled: Boolean): CommandOutcome =
         sessionOrNull()?.execute(HryCommands.setHeartRate(enabled)) ?: CommandOutcome.NotConnected
+
+    suspend fun debugActivityCommand(key: Int, value: Int?): CommandOutcome {
+        val session = sessionOrNull() ?: return CommandOutcome.NotConnected
+        val payload = if (value == null) ByteArray(0) else byteArrayOf(value.toByte())
+        val outcome = session.execute(
+            HryFrame(Hry.CMD_ACTIVITY, key, payload),
+            expectData = false,
+            timeoutMs = 5_000,
+        )
+        log(LogEntry.Direction.SYSTEM, "debug activity key=$key value=$value", outcome.toString())
+        return outcome
+    }
 
     override suspend fun requestActivity(): CommandOutcome {
         val session = sessionOrNull() ?: return CommandOutcome.NotConnected

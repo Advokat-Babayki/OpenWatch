@@ -139,6 +139,8 @@ object HryCommands {
     fun querySettings(): HryFrame = HryFrame(0x09, 0x00, ByteArray(0))
     fun queryTodayActivity(): HryFrame = HryFrame(Hry.CMD_ACTIVITY, 0x0A, ByteArray(0))
     fun startActivitySync(): HryFrame = HryFrame(Hry.CMD_ACTIVITY, 0x01, ByteArray(0))
+    fun enableRealtimeActivity(enabled: Boolean): HryFrame =
+        HryFrame(Hry.CMD_ACTIVITY, 0x06, byteArrayOf(if (enabled) 1 else 0))
     fun queryWaterReminder(): HryFrame = HryFrame(0x11, 0x00, ByteArray(0))
     /** HryFine command 18 decimal (0x12), not 0x18. */
     fun queryNotificationSettings(): HryFrame = HryFrame(Hry.KEY_NOTIFICATION, 0x00, ByteArray(0))

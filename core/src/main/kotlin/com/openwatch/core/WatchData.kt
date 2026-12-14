@@ -111,6 +111,14 @@ data class ActivityDay(
     val totalCalories: Long get() = hours.sumOf { it.caloriesRaw }
 }
 
+/** 05/0C realtime daily total: steps, distance in metres, calories. */
+data class ActivityTotal(
+    val rawHex: String,
+    val steps: Int,
+    val distanceMeters: Int,
+    val calories: Long,
+)
+
 /** Exact 02/1D payload fields; the watch stores one current day. */
 data class WeatherSpec(
     val year: Int,

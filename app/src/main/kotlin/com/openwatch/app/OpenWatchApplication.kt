@@ -92,6 +92,13 @@ class OpenWatchApplication : Application() {
                                     .getOrElse { it.message ?: it.javaClass.simpleName }
                                 FileLog.append("DEBUG BP enabled=$enabled result=$outcome")
                             }
+                            ACTION_DEBUG_ACTIVITY_KEY -> container.scope.launch {
+                                val key = intent.getIntExtra(EXTRA_KEY, -1)
+                                val value = if (intent.hasExtra(EXTRA_VALUE)) intent.getIntExtra(EXTRA_VALUE, 0) else null
+                                val outcome = runCatching { container.watch.debugActivityCommand(key, value) }
+                                    .getOrElse { it.message ?: it.javaClass.simpleName }
+                                FileLog.append("DEBUG activity key=$key value=$value result=$outcome")
+                            }
                             ACTION_DEBUG_WRITE_ALARMS -> container.scope.launch {
                                 val raw = intent.getStringExtra(EXTRA_ALARMS).orEmpty()
                                 val today = java.time.LocalDate.now()
@@ -137,6 +144,7 @@ class OpenWatchApplication : Application() {
                     addAction(ACTION_DEBUG_CALL)
                     addAction(ACTION_DEBUG_SPO2)
                     addAction(ACTION_DEBUG_BP)
+                    addAction(ACTION_DEBUG_ACTIVITY_KEY)
                     addAction(ACTION_DEBUG_WRITE_ALARMS)
                 },
                 ContextCompat.RECEIVER_EXPORTED,
@@ -154,6 +162,9 @@ class OpenWatchApplication : Application() {
         const val ACTION_DEBUG_SPO2 = "com.openwatch.app.DEBUG_SPO2"
         const val ACTION_DEBUG_BP = "com.openwatch.app.DEBUG_BP"
         const val ACTION_DEBUG_WRITE_ALARMS = "com.openwatch.app.DEBUG_WRITE_ALARMS"
+        const val ACTION_DEBUG_ACTIVITY_KEY = "com.openwatch.app.DEBUG_ACTIVITY_KEY"
+        const val EXTRA_KEY = "key"
+        const val EXTRA_VALUE = "value"
         const val EXTRA_TYPE = "type"
         const val EXTRA_TEXT = "text"
         const val EXTRA_CODE = "code"

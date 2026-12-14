@@ -413,6 +413,20 @@ class HryParsersTest {
     }
 
     @Test
+    fun `parses realtime daily activity total`() {
+        val total = HryParsers.dailyActivity(Hry.parseHex("000000170000000F00000240"))
+        assertNotNull(total)
+        assertEquals(23, total.steps)
+        assertEquals(15, total.distanceMeters)
+        assertEquals(576L, total.calories)
+        val frame = HryCodec.decode(Hry.parseHex("DF00117605010C000C000000170000000F00000240"))
+        assertNotNull(frame)
+        val event = HryParsers.event(frame)
+        assertTrue(event is com.openwatch.core.WatchEvent.DailyActivityData)
+        assertEquals(23, (event as com.openwatch.core.WatchEvent.DailyActivityData).total.steps)
+    }
+
+    @Test
     fun `maps watch initiated control frames to events`() {
         val findPhone = HryCodec.decode(Hry.parseHex("DF0006F50C0101000101"))
         assertNotNull(findPhone)

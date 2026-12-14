@@ -82,6 +82,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
     val heartBpm by viewModel.heartRateBpm.collectAsStateWithLifecycle()
     val spo2Active by viewModel.spo2Active.collectAsStateWithLifecycle()
     val spo2 by viewModel.spo2.collectAsStateWithLifecycle()
+    val dailyActivity by viewModel.dailyActivity.collectAsStateWithLifecycle()
     val bloodPressureActive by viewModel.bloodPressureActive.collectAsStateWithLifecycle()
     val bloodPressure by viewModel.bloodPressure.collectAsStateWithLifecycle()
     val activityRaw by viewModel.lastActivityRaw.collectAsStateWithLifecycle()
@@ -251,6 +252,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
             composable("health") {
                 HealthScreen(
                     connected = connected,
+                    stepGoal = settings.stepGoal,
                     heartActive = heartActive,
                     heartBpm = heartBpm,
                     pulseHistory = settings.pulseHistory,
@@ -258,6 +260,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     spo2 = spo2,
                     bloodPressureActive = bloodPressureActive,
                     bloodPressure = bloodPressure,
+                    dailyActivity = dailyActivity,
                     activity = snapshot.activity,
                     activityUpdatedAt = snapshot.activityUpdatedAt,
                     activityHistory = settings.activityHistory,

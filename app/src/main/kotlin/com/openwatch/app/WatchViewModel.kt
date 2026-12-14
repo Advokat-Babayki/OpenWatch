@@ -8,6 +8,7 @@ import android.media.RingtoneManager
 import android.view.KeyEvent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.openwatch.core.ActivityTotal
 import com.openwatch.core.AlarmWrite
 import com.openwatch.core.CommandOutcome
 import com.openwatch.core.ConnectionStatus
@@ -87,6 +88,9 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
     private val _bloodPressureActive = MutableStateFlow(false)
     val bloodPressureActive: StateFlow<Boolean> = _bloodPressureActive.asStateFlow()
 
+    private val _dailyActivity = MutableStateFlow<ActivityTotal?>(null)
+    val dailyActivity: StateFlow<ActivityTotal?> = _dailyActivity.asStateFlow()
+
     private val _lastActivityRaw = MutableStateFlow<String?>(null)
     val lastActivityRaw: StateFlow<String?> = _lastActivityRaw.asStateFlow()
 
@@ -128,6 +132,22 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
                         val parsed = runCatching { HryParsers.bloodPressure(Hry.parseHex(event.hex)) }.getOrNull()
                         FileLog.append("EVENT bp ${parsed?.systolic}/${parsed?.diastolic} raw=${event.hex.take(120)}")
                         parsed?.let { _bloodPressure.value = it.systolic to it.diastolic }
+                    }
+                    is WatchEvent.ActivityDayData -> {
+                        viewModelScope.launch { appSettings.recordActivity(event.day) }
+                    }
+                    is WatchEvent.DailyActivityData -> {
+                        _dailyActivity.value = event.total
+                        val today = java.time.LocalDate.now()
+                        val date = "%04d-%02d-%02d".format(today.year, today.monthValue, today.dayOfMonth)
+                        viewModelScope.launch {
+                            appSettings.recordActivity(
+                                date,
+                                event.total.steps,
+                                event.total.distanceMeters,
+                                event.total.calories,
+                            )
+                        }
                     }
                     is WatchEvent.ActivityBlock -> _lastActivityRaw.value = event.hex
                     WatchEvent.FindPhone -> ringPhone()

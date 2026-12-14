@@ -125,10 +125,28 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
     }
 
     suspend fun recordActivity(day: ActivityDay) {
-        val date = "%04d-%02d-%02d".format(day.year, day.month, day.day)
+        recordActivityTotals(
+            date = "%04d-%02d-%02d".format(day.year, day.month, day.day),
+            steps = day.totalSteps,
+            distanceMeters = day.totalDistanceMeters,
+            calories = day.totalCalories,
+        )
+    }
+
+    suspend fun recordActivity(date: String, steps: Int, distanceMeters: Int, calories: Long) {
+        if (steps == 0 && distanceMeters == 0 && calories == 0L) return
+        recordActivityTotals(date, steps, distanceMeters, calories)
+    }
+
+    private suspend fun recordActivityTotals(
+        date: String,
+        steps: Int,
+        distanceMeters: Int,
+        calories: Long,
+    ) {
         dataStore.edit { preferences ->
             val current = parseActivityHistory(preferences[Keys.ACTIVITY_HISTORY])
-            val entry = ActivityHistoryEntry(date, day.totalSteps, day.totalDistanceMeters, day.totalCalories)
+            val entry = ActivityHistoryEntry(date, steps, distanceMeters, calories)
             val existing = current.firstOrNull { it.date == date }
             if (existing == entry) return@edit
             val updated = (current.filterNot { it.date == date } + entry).sortedBy { it.date }.takeLast(30)

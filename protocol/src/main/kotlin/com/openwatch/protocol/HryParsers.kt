@@ -2,6 +2,7 @@ package com.openwatch.protocol
 
 import com.openwatch.core.ActivityDay
 import com.openwatch.core.ActivityHour
+import com.openwatch.core.ActivityTotal
 import com.openwatch.core.AlarmList
 import com.openwatch.core.BloodPressureReading
 import com.openwatch.core.CustomFaceInfo
@@ -284,6 +285,17 @@ object HryParsers {
         )
     }
 
+    /** 05/0C realtime daily total: steps u32, distance metres u32, calories u32. */
+    fun dailyActivity(payload: ByteArray): ActivityTotal? {
+        if (payload.size < 12) return null
+        return ActivityTotal(
+            rawHex = Hry.hex(payload.copyOfRange(0, 12)),
+            steps = u32be(payload, 0).toInt(),
+            distanceMeters = u32be(payload, 4).toInt(),
+            calories = u32be(payload, 8),
+        )
+    }
+
     /**
      * Candidate 05/04 heart-rate layout. Both 12-byte (count=1) and 28-byte (count=3)
      * captures fit: date u16, count u16, then count × (u32 time/offset, u32 bpm).
@@ -471,9 +483,12 @@ object HryParsers {
                 else -> WatchEvent.RawFrame(frame.command, frame.key, Hry.hex(frame.payload))
             }
             Hry.CMD_ACTIVITY -> when (frame.key) {
-                0x02 -> WatchEvent.ActivityBlock(Hry.hex(frame.payload))
+                0x02 -> activity(frame.payload)?.let { WatchEvent.ActivityDayData(it) }
+                    ?: WatchEvent.ActivityBlock(Hry.hex(frame.payload))
                 0x04 -> WatchEvent.HeartRateRaw(Hry.hex(frame.payload))
                 0x05 -> WatchEvent.BloodPressureRaw(Hry.hex(frame.payload))
+                0x0C -> dailyActivity(frame.payload)?.let { WatchEvent.DailyActivityData(it) }
+                    ?: WatchEvent.RawFrame(frame.command, frame.key, Hry.hex(frame.payload))
                 0x0E -> WatchEvent.Spo2Raw(Hry.hex(frame.payload))
                 0x08 -> WatchEvent.RawFrame(frame.command, frame.key, "")
                 else -> WatchEvent.RawFrame(frame.command, frame.key, Hry.hex(frame.payload))

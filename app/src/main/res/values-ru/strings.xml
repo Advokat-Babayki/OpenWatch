@@ -304,4 +304,11 @@
     <string name="msg_spo2_stopped">Измерение SpO2 остановлено</string>
     <string name="msg_bp_started">Измерение давления запущено</string>
     <string name="msg_bp_stopped">Измерение давления остановлено</string>
+    <string name="steps_of_goal">из %1$d шагов</string>
+    <string name="today">Сегодня</string>
+    <string name="bpm_short">уд/мин</string>
+    <string name="heart_measure_hint">Нет данных</string>
+    <string name="measure_spo2_short">Измерить</string>
+    <string name="measure_bp_short">Измерить</string>
+    <string name="mmhg_short">мм рт. ст.</string>
 </resources>

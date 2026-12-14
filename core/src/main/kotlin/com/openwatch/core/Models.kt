@@ -188,6 +188,8 @@ sealed interface WatchEvent {
     data class HeartRateRaw(val hex: String) : WatchEvent
     data class Spo2Raw(val hex: String) : WatchEvent
     data class BloodPressureRaw(val hex: String) : WatchEvent
+    data class ActivityDayData(val day: ActivityDay) : WatchEvent
+    data class DailyActivityData(val total: ActivityTotal) : WatchEvent
     data class ActivityBlock(val hex: String) : WatchEvent
 }
 

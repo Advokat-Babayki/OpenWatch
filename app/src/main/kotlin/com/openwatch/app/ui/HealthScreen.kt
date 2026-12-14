@@ -1,22 +1,30 @@
 package com.openwatch.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Straighten
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -24,22 +32,29 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.openwatch.app.ActivityHistoryEntry
 import com.openwatch.app.PulseHistoryEntry
 import com.openwatch.app.R
 import com.openwatch.core.ActivityDay
+import com.openwatch.core.ActivityTotal
 import com.openwatch.core.formatKilocalories
 import com.openwatch.core.formatKilometers
 import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
 
 @Composable
 fun HealthScreen(
     connected: Boolean,
+    stepGoal: Int,
     heartActive: Boolean,
     heartBpm: Int?,
     pulseHistory: List<PulseHistoryEntry>,
@@ -47,6 +62,7 @@ fun HealthScreen(
     spo2: Int?,
     bloodPressureActive: Boolean,
     bloodPressure: Pair<Int, Int>?,
+    dailyActivity: ActivityTotal?,
     activity: ActivityDay?,
     activityUpdatedAt: Long?,
     activityHistory: List<ActivityHistoryEntry>,
@@ -63,197 +79,12 @@ fun HealthScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            SectionCard {
-                Row(verticalAlignment = Alignment.Top) {
-                    Icon(
-                        Icons.Filled.WarningAmber,
-                        contentDescription = null,
-                        modifier = Modifier.size(22.dp),
-                        tint = MaterialTheme.colorScheme.tertiary,
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = stringResource(R.string.health_disclaimer),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
-        item {
-            SectionCard(title = stringResource(R.string.heart_rate)) {
-                if (heartActive) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton(onClick = onStopHeart) {
-                            Text(stringResource(R.string.stop))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(R.string.heart_measuring),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    Button(onClick = onStartHeart, enabled = connected) {
-                        Icon(Icons.Filled.Favorite, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.heart_measure))
-                    }
-                }
-                if (heartBpm != null) {
-                    Text(
-                        text = stringResource(R.string.heart_rate_result, heartBpm),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                val recentPulse = pulseHistory.takeLast(5).reversed()
-                if (recentPulse.isNotEmpty()) {
-                    Text(
-                        text = stringResource(R.string.pulse_history),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
-                    recentPulse.forEach { entry ->
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            Text(
-                                text = timeFormat.format(Date(entry.at)),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = stringResource(R.string.heart_rate_result, entry.bpm),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            SectionCard(title = stringResource(R.string.spo2)) {
-                if (spo2Active) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton(onClick = onStopSpo2) {
-                            Text(stringResource(R.string.stop))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(R.string.heart_measuring),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    Button(onClick = onStartSpo2, enabled = connected) {
-                        Text(stringResource(R.string.measure_spo2))
-                    }
-                }
-                spo2?.let {
-                    Text(
-                        text = stringResource(R.string.spo2_result, it),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-        }
-
-        item {
-            SectionCard(title = stringResource(R.string.blood_pressure)) {
-                if (bloodPressureActive) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton(onClick = onStopBloodPressure) {
-                            Text(stringResource(R.string.stop))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = stringResource(R.string.heart_measuring),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    Button(onClick = onStartBloodPressure, enabled = connected) {
-                        Text(stringResource(R.string.measure_bp))
-                    }
-                }
-                bloodPressure?.let { (systolic, diastolic) ->
-                    Text(
-                        text = stringResource(R.string.bp_result, systolic, diastolic),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-        }
-
-        item {
-            SectionCard(title = stringResource(R.string.activity)) {
-                if (activity == null) {
-                    Text(
-                        text = stringResource(R.string.activity_waiting),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    val totalSteps = activity.totalSteps
-                    val totalDistance = activity.totalDistanceMeters
-                    val totalCalories = activity.totalCalories
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StatTile(stringResource(R.string.steps), totalSteps.toString(), Modifier.weight(1f))
-                        StatTile(
-                            stringResource(R.string.distance),
-                            "${formatKilometers(totalDistance)} ${stringResource(R.string.kilometers)}",
-                            Modifier.weight(1f),
-                        )
-                        StatTile(
-                            stringResource(R.string.calories),
-                            "${formatKilocalories(totalCalories)} ${stringResource(R.string.kilocalories)}",
-                            Modifier.weight(1f),
-                        )
-                    }
-                    activityUpdatedAt?.let { updated ->
-                        Text(
-                            text = stringResource(
-                                R.string.activity_updated,
-                                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(updated)),
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    val nonZero = activity.hours.filter { it.steps > 0 || it.distanceRaw > 0 || it.caloriesRaw > 0 }
-                    if (nonZero.isNotEmpty()) {
-                        Text(
-                            text = stringResource(R.string.activity_by_hour),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        nonZero.forEach { hour ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text("%02d:00".format(hour.hour), style = MaterialTheme.typography.bodySmall)
-                                Text(
-                                    "${hour.steps} · ${formatKilometers(hour.distanceRaw)} " +
-                                        "${stringResource(R.string.kilometers)} · " +
-                                        "${formatKilocalories(hour.caloriesRaw)} " +
-                                        stringResource(R.string.kilocalories),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            ActivityCard(
+                stepGoal = stepGoal,
+                dailyActivity = dailyActivity,
+                activity = activity,
+                updatedAt = activityUpdatedAt,
+            )
         }
 
         item {
@@ -266,52 +97,403 @@ fun HealthScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
+                    val maxSteps = history.maxOf { it.steps }.coerceAtLeast(1)
+                    val today = LocalDate.now().toString()
                     history.forEach { day ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                        HistoryRow(day = day, maxSteps = maxSteps, isToday = day.date == today)
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = stringResource(R.string.heart_rate)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        if (heartBpm != null) {
                             Text(
-                                text = day.date,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f),
+                                text = heartBpm.toString(),
+                                style = MaterialTheme.typography.displaySmall,
+                                fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                text = "${day.steps} · ${formatKilometers(day.distanceMeters)} " +
-                                    "${stringResource(R.string.kilometers)}",
+                                text = stringResource(R.string.bpm_short),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Text(
+                                text = "—",
+                                style = MaterialTheme.typography.displaySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = stringResource(R.string.heart_measure_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
+                    if (heartActive) {
+                        OutlinedButton(onClick = onStopHeart) {
+                            Text(stringResource(R.string.stop))
+                        }
+                    } else {
+                        Button(onClick = onStartHeart, enabled = connected) {
+                            Icon(Icons.Filled.Favorite, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.heart_measure))
+                        }
+                    }
                 }
+                val recentPulse = pulseHistory.takeLast(4).reversed()
+                if (recentPulse.isNotEmpty()) {
+                    val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        recentPulse.forEach { entry ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(
+                                        text = entry.bpm.toString(),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = timeFormat.format(Date(entry.at)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SectionCard(modifier = Modifier.weight(1f), content = {
+                    Text(
+                        text = stringResource(R.string.spo2),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = spo2?.let { stringResource(R.string.spo2_result, it) } ?: "—",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (spo2 != null) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (spo2Active) {
+                        OutlinedButton(onClick = onStopSpo2, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.stop))
+                        }
+                    } else {
+                        OutlinedButton(onClick = onStartSpo2, enabled = connected, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.measure_spo2_short))
+                        }
+                    }
+                })
+                SectionCard(modifier = Modifier.weight(1f), content = {
+                    Text(
+                        text = stringResource(R.string.blood_pressure),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = bloodPressure?.let { (s, d) -> "$s/$d" } ?: "—",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (bloodPressure != null) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (bloodPressure != null) {
+                        Text(
+                            text = stringResource(R.string.mmhg_short),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (bloodPressureActive) {
+                        OutlinedButton(onClick = onStopBloodPressure, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.stop))
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = onStartBloodPressure,
+                            enabled = connected,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(stringResource(R.string.measure_bp_short))
+                        }
+                    }
+                })
+            }
+        }
+
+        item {
+            Row(verticalAlignment = Alignment.Top) {
+                Icon(
+                    Icons.Filled.WarningAmber,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.tertiary,
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.health_disclaimer),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
+private fun ActivityCard(
+    stepGoal: Int,
+    dailyActivity: ActivityTotal?,
+    activity: ActivityDay?,
+    updatedAt: Long?,
+) {
+    val day = activity
+    val hasData = dailyActivity != null || day != null
+    val totalSteps = dailyActivity?.steps ?: day?.totalSteps ?: 0
+    val totalDistance = dailyActivity?.distanceMeters ?: day?.totalDistanceMeters ?: 0
+    val totalCalories = dailyActivity?.calories ?: day?.totalCalories ?: 0L
+    val goal = stepGoal.coerceAtLeast(1)
+    val progress = (totalSteps.toFloat() / goal).coerceIn(0f, 1f)
+
+    SectionCard(title = stringResource(R.string.activity)) {
+        if (!hasData) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(140.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = stringResource(R.string.activity_waiting),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(178.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.size(168.dp),
+                    strokeWidth = 14.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    strokeCap = StrokeCap.Round,
+                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = totalSteps.toString(),
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = stringResource(R.string.steps),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = stringResource(R.string.steps_of_goal, goal),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                MetricTile(
+                    icon = Icons.Filled.Straighten,
+                    label = stringResource(R.string.distance),
+                    value = "${formatKilometers(totalDistance)} ${stringResource(R.string.kilometers)}",
+                    modifier = Modifier.weight(1f),
+                )
+                MetricTile(
+                    icon = Icons.Filled.LocalFireDepartment,
+                    label = stringResource(R.string.calories),
+                    value = "${formatKilocalories(totalCalories)} ${stringResource(R.string.kilocalories)}",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            val hours = day?.hours.orEmpty()
+            if (hours.any { it.steps > 0 }) {
+                Text(
+                    text = stringResource(R.string.activity_by_hour),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                HourlyChart(day = day!!)
+            }
+            updatedAt?.let { updated ->
+                Text(
+                    text = stringResource(
+                        R.string.activity_updated,
+                        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(updated)),
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetricTile(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(16.dp),
         modifier = modifier,
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HourlyChart(day: ActivityDay) {
+    val maxSteps = day.hours.maxOf { it.steps }.coerceAtLeast(1)
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(88.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            day.hours.forEach { hour ->
+                val barHeight = if (hour.steps == 0) 3.dp
+                else ((hour.steps.toFloat() / maxSteps) * 84f).dp.coerceAtLeast(5.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(barHeight)
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (hour.steps > 0) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.surfaceVariant,
+                        ),
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Row(modifier = Modifier.fillMaxWidth()) {
+            listOf("00", "06", "12", "18").forEach { label ->
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryRow(day: ActivityHistoryEntry, maxSteps: Int, isToday: Boolean) {
+    val rawFraction = (day.steps.toFloat() / maxSteps).coerceIn(0f, 1f)
+    val fraction = if (day.steps > 0) rawFraction.coerceAtLeast(0.03f) else 0f
+    val dateLabel = if (isToday) {
+        stringResource(R.string.today)
+    } else {
+        day.date.split("-").let { parts ->
+            if (parts.size == 3) "${parts[2]}.${parts[1]}" else day.date
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = value,
+                text = dateLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.width(84.dp),
+            )
+            Text(
+                text = "${formatKilometers(day.distanceMeters)} ${stringResource(R.string.kilometers)} · " +
+                    "${formatKilocalories(day.calories)} ${stringResource(R.string.kilocalories)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = day.steps.toString(),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
+        LinearProgressIndicator(
+            progress = { fraction },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(50)),
+            color = if (isToday) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.secondary,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+        )
     }
 }
