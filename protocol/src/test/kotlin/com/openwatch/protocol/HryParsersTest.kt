@@ -196,9 +196,9 @@ class HryParsersTest {
 
     @Test
     fun `parses notification nibbles`() {
-        val payload = ByteArray(14)
+        val payload = ByteArray(20)
         payload[0] = 0x33
-        payload[13] = 0x30
+        payload[12] = 0x30
         val result = HryParsers.notificationSettings(payload)
         assertEquals(24, result.channels.size)
         assertTrue(result.channels[0].show)
@@ -206,6 +206,20 @@ class HryParsersTest {
         assertTrue(result.channels[1].show)
         assertEquals(true, result.maxShow)
         assertEquals(true, result.maxEnabled)
+    }
+
+    @Test
+    fun `builds all-channels notification filter write`() {
+        val frame = HryCommands.enableAllNotifications()
+        assertEquals(Hry.CMD_SETTINGS, frame.command)
+        assertEquals(Hry.KEY_NOTIFICATION_FILTER, frame.key)
+        assertEquals(20, frame.payload.size)
+        assertTrue(frame.payload.take(12).all { it == 0x33.toByte() })
+        assertEquals(0x30.toByte(), frame.payload[12])
+        val parsed = HryParsers.notificationSettings(frame.payload)
+        assertTrue(parsed.channels.all { it.show && it.enabled })
+        assertEquals(true, parsed.maxShow)
+        assertEquals(true, parsed.maxEnabled)
     }
 
     @Test

@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import com.openwatch.core.ActivityDay
+import com.openwatch.core.AlarmWrite
 import com.openwatch.core.BatteryState
 import com.openwatch.core.CommandOutcome
 import com.openwatch.core.ConnectionState
@@ -57,6 +58,8 @@ class WatchConnectionManager(
 ) : WatchDevice, AutoCloseable {
     private val reconnectPolicy = ReconnectPolicy()
     private var activityRefreshJob: Job? = null
+    private var handshakeJob: Job? = null
+    private val refreshMutex = Mutex()
 
     private val appContext = context.applicationContext
 
@@ -218,9 +221,13 @@ class WatchConnectionManager(
                 )
             }
             reconnectAttempt = 0
+            // Enable every channel before READY so notifications are not ACKed and dropped.
+            if (_features.value?.contains(Feature.NEW_MSG_SETTINGS) == true) {
+                runCatching { enableAllNotifications() }
+            }
+            handshakeJob = scope.launch { handshake() }
             setState(ConnectionStatus.READY, name = name, address = address)
             startActivityRefreshLoop()
-            scope.launch { handshake() }
         } catch (error: Exception) {
             if (currentGeneration != generation) return
             val reason = error.message ?: error.javaClass.simpleName
@@ -330,9 +337,11 @@ class WatchConnectionManager(
             setState(ConnectionStatus.FAILED, reason = reason)
             return
         }
+        // Keep trying while the user has not explicitly disconnected. The
+        // previous 5-attempt cap left the background service stopped forever
+        // after a short out-of-range period.
         if (!reconnectPolicy.canRetry(reconnectAttempt)) {
-            setState(ConnectionStatus.FAILED, reason = "Не удалось восстановить соединение: $reason")
-            return
+            reconnectAttempt = (reconnectPolicy.maxAttempts - 1).coerceAtLeast(0)
         }
         reconnectAttempt++
         val delayMs = reconnectPolicy.delayFor(reconnectAttempt)
@@ -360,6 +369,8 @@ class WatchConnectionManager(
     private fun teardown() {
         activityRefreshJob?.cancel()
         activityRefreshJob = null
+        handshakeJob?.cancel()
+        handshakeJob = null
         collectors.forEach { it.cancel() }
         collectors.clear()
         val currentSession = session
@@ -418,8 +429,11 @@ class WatchConnectionManager(
     }
 
     override suspend fun readDeviceInfo(): CommandOutcome {
-        val outcome = sessionOrNull()?.execute(HryCommands.queryDeviceInfo(), expectData = true)
-            ?: CommandOutcome.NotConnected
+        val outcome = sessionOrNull()?.execute(
+            HryCommands.queryDeviceInfo(),
+            expectData = true,
+            timeoutMs = 5_000,
+        ) ?: CommandOutcome.NotConnected
         if (outcome is CommandOutcome.Data) {
             HryParsers.deviceInfo(outcome.payload)?.let { parsed ->
                 _info.update { current ->
@@ -434,8 +448,12 @@ class WatchConnectionManager(
     }
 
     override suspend fun readFeatures(): CommandOutcome {
-        val outcome = sessionOrNull()?.execute(HryCommands.queryFeatures(), expectData = true)
-            ?: CommandOutcome.NotConnected
+        // 19/00 is ACK-only on this device; 2A28 already provides the bitmap.
+        val outcome = sessionOrNull()?.execute(
+            HryCommands.queryFeatures(),
+            expectData = false,
+            timeoutMs = 1_500,
+        ) ?: CommandOutcome.NotConnected
         if (outcome is CommandOutcome.Data) {
             HryParsers.features(outcome.payload)?.let { _features.value = it }
         }
@@ -456,6 +474,16 @@ class WatchConnectionManager(
     }
 
     override suspend fun refreshSnapshot(): List<QueryResult> {
+        // The handshake owns the session first; overlapping it with the sweep
+        // produced timeouts on fragmented F3/settings/alarm replies.
+        handshakeJob?.let { job ->
+            withTimeoutOrNull(30_000) { job.join() }
+            if (job.isActive) job.cancel()
+        }
+        return refreshMutex.withLock { refreshSnapshotInternal() }
+    }
+
+    private suspend fun refreshSnapshotInternal(): List<QueryResult> {
         if (_state.value.status != ConnectionStatus.READY) {
             withTimeoutOrNull(15_000) {
                 _state.first { it.status == ConnectionStatus.READY }
@@ -474,7 +502,7 @@ class WatchConnectionManager(
             if (!alive) return CommandOutcome.NotConnected
             log(LogEntry.Direction.SYSTEM, "query", id)
             // The transport write can outlive its own timeout; cap the whole query.
-            val outcome = withTimeoutOrNull(timeoutMs + 1_000) {
+            val outcome = withTimeoutOrNull(timeoutMs + 2_000) {
                 current.execute(frame, expectData = expectData, timeoutMs = timeoutMs)
             } ?: CommandOutcome.Timeout
             results += QueryResult(
@@ -518,11 +546,16 @@ class WatchConnectionManager(
 
         try {
         // Capability fallback: 2A28 is read on connect; 19/00 is kept as a second source.
-        val features19 = query("features19", HryCommands.queryFeatures(), timeoutMs = 3_500)
+        val features19 = query(
+            "features19",
+            HryCommands.queryFeatures(),
+            expectData = false,
+            timeoutMs = 1_500,
+        )
         if (features19 is CommandOutcome.Data && _features.value == null) {
             HryParsers.features(features19.payload)?.let { _features.value = it }
         }
-        val identity = query("identity", HryCommands.queryDeviceInfo())
+        val identity = query("identity", HryCommands.queryDeviceInfo(), timeoutMs = 5_000)
         if (identity is CommandOutcome.Data) {
             HryParsers.deviceInfo(identity.payload)?.let { parsed ->
                 _info.update { info ->
@@ -533,15 +566,19 @@ class WatchConnectionManager(
                 }
             }
         }
-        val settings = query("settings", HryCommands.querySettings())
+        val settings = query("settings", HryCommands.querySettings(), timeoutMs = 5_000)
         if (settings is CommandOutcome.Data) {
-            HryParsers.settings(settings.payload)?.let { snap = snap.copy(settings = it) }
+            HryParsers.settings(settings.payload)?.let {
+                snap = snap.copy(settings = it)
+                publishSnapshot()
+            }
         }
-        val alarms = query("alarms", HryCommands.queryAlarms())
+        val alarms = query("alarms", HryCommands.queryAlarms(), timeoutMs = 4_000)
         if (alarms is CommandOutcome.Data) {
             snap = snap.copy(alarms = HryParsers.alarms(alarms.payload))
+            publishSnapshot()
         }
-        val activity = query("activity", HryCommands.queryTodayActivity())
+        val activity = query("activity", HryCommands.queryTodayActivity(), timeoutMs = 4_000)
         if (activity is CommandOutcome.Data) {
             HryParsers.activity(activity.payload)?.let { applyActivity(it) }
         } else if (alive) {
@@ -550,37 +587,52 @@ class WatchConnectionManager(
                 HryParsers.activity(stream.payload)?.let { applyActivity(it) }
             }
         }
-        val faces = query("faces", HryCommands.queryWatchFaces())
+        val faces = query("faces", HryCommands.queryWatchFaces(), timeoutMs = 6_000)
         if (faces is CommandOutcome.Data) {
             val codeBytes = if (_features.value?.contains(Feature.CODE_8BYTES) == true) 8 else 2
             HryParsers.watchFaces(faces.payload, codeBytes)?.let {
                 _faces.value = it
                 snap = snap.copy(faces = it)
+                publishSnapshot()
             }
         }
-        val customFace = query("custom-face", HryCommands.queryCustomFace())
+        val customFace = query("custom-face", HryCommands.queryCustomFace(), timeoutMs = 5_000)
         if (customFace is CommandOutcome.Data) {
-            HryParsers.customFace(customFace.payload)?.let { snap = snap.copy(customFace = it) }
+            HryParsers.customFace(customFace.payload)?.let {
+                snap = snap.copy(customFace = it)
+                publishSnapshot()
+            }
         }
-        val water = query("water", HryCommands.queryWaterReminder())
+        val water = query("water", HryCommands.queryWaterReminder(), timeoutMs = 5_000)
         if (water is CommandOutcome.Data) {
-            HryParsers.waterReminder(water.payload)?.let { snap = snap.copy(water = it) }
+            HryParsers.waterReminder(water.payload)?.let {
+                snap = snap.copy(water = it)
+                publishSnapshot()
+            }
         }
-        val notifications = query("notifications", HryCommands.queryNotificationSettings())
+        val notifications = query("notifications", HryCommands.queryNotificationSettings(), timeoutMs = 2_000)
         if (notifications is CommandOutcome.Data) {
             snap = snap.copy(notifications = HryParsers.notificationSettings(notifications.payload))
+            publishSnapshot()
         }
-        val sedentary = query("sedentary", HryCommands.querySedentaryReminder())
+        val sedentary = query("sedentary", HryCommands.querySedentaryReminder(), timeoutMs = 2_000)
         if (sedentary is CommandOutcome.Data) {
-            HryParsers.sedentaryReminder(sedentary.payload)?.let { snap = snap.copy(sedentary = it) }
+            HryParsers.sedentaryReminder(sedentary.payload)?.let {
+                snap = snap.copy(sedentary = it)
+                publishSnapshot()
+            }
         }
-        val ota = query("ota-identity", HryCommands.queryOtaIdentity())
+        val ota = query("ota-identity", HryCommands.queryOtaIdentity(), timeoutMs = 4_000)
         if (ota is CommandOutcome.Data) {
-            HryParsers.otaIdentity(ota.payload)?.let { snap = snap.copy(otaIdentity = it) }
+            HryParsers.otaIdentity(ota.payload)?.let {
+                snap = snap.copy(otaIdentity = it)
+                publishSnapshot()
+            }
         }
-        val product = query("product-identity", HryCommands.queryProductIdentity())
+        val product = query("product-identity", HryCommands.queryProductIdentity(), timeoutMs = 4_000)
         if (product is CommandOutcome.Data) {
             snap = snap.copy(productIdentity = HryParsers.productIdentity(product.payload))
+            publishSnapshot()
         }
         query("bt-state", HryCommands.queryBtState(), expectData = false, timeoutMs = 2_000)
         query("social-types", HryCommands.querySocialTypes(), expectData = false, timeoutMs = 2_000)
@@ -648,8 +700,59 @@ class WatchConnectionManager(
         return outcome
     }
 
+    override suspend fun writeAlarms(alarms: List<AlarmWrite>): CommandOutcome {
+        if (alarms.size > 5) return CommandOutcome.Failed("HryFine supports at most 5 alarms")
+        val current = sessionOrNull() ?: return CommandOutcome.NotConnected
+        val specs = alarms.map {
+            com.openwatch.protocol.AlarmSpec(
+                year = it.year,
+                month = it.month,
+                day = it.day,
+                hour = it.hour,
+                minute = it.minute,
+                id = it.id,
+                daysMask = it.daysMask,
+            )
+        }
+        val outcome = current.execute(HryCommands.setAlarms(specs), timeoutMs = 6_000)
+        if (!outcome.isSuccess) return outcome
+        delay(250)
+        refreshAlarms(current)
+        val actual = _snapshot.value.alarms?.alarms.orEmpty()
+        if (actual.size != alarms.size) {
+            return CommandOutcome.Failed("readback: ${actual.size} alarms")
+        }
+        val mismatch = alarms.zip(actual).any { (want, got) ->
+            want.hour != got.hour || want.minute != got.minute ||
+                want.id != got.serialId || want.daysMask != got.repeatMask
+        }
+        return if (mismatch) CommandOutcome.Failed("readback mismatch") else outcome
+    }
+
     override suspend fun setUnits(metric: Boolean): CommandOutcome =
         sessionOrNull()?.execute(HryCommands.setUnits(metric)) ?: CommandOutcome.NotConnected
+
+    /** Enable every notification channel on the watch, then read the filter back. */
+    suspend fun enableAllNotifications(): CommandOutcome {
+        val current = sessionOrNull() ?: return CommandOutcome.NotConnected
+        val outcome = current.execute(HryCommands.enableAllNotifications())
+        if (outcome.isSuccess) {
+            delay(200)
+            val read = current.execute(
+                HryCommands.queryNotificationSettings(),
+                expectData = true,
+                timeoutMs = 5_000,
+            )
+            if (read is CommandOutcome.Data) {
+                val parsed = HryParsers.notificationSettings(read.payload)
+                _snapshot.update {
+                    it.copy(notifications = parsed, updatedAt = System.currentTimeMillis())
+                }
+                log(LogEntry.Direction.SYSTEM, "notification filter", parsed.rawHex)
+            }
+        }
+        return outcome
+    }
 
     override suspend fun startSpo2(enabled: Boolean): CommandOutcome =
         sessionOrNull()?.execute(HryCommands.startSpo2(enabled)) ?: CommandOutcome.NotConnected
@@ -658,7 +761,10 @@ class WatchConnectionManager(
         sessionOrNull()?.execute(HryCommands.startBloodPressure(enabled)) ?: CommandOutcome.NotConnected
 
     override suspend fun pushNotification(appType: Int, text: String): CommandOutcome =
-        sessionOrNull()?.execute(HryCommands.notification(appType, text)) ?: CommandOutcome.NotConnected
+        sessionOrNull()?.execute(
+            HryCommands.notification(appType, text),
+            timeoutMs = 10_000,
+        ) ?: CommandOutcome.NotConnected
 
     override suspend fun pushWeather(spec: com.openwatch.core.WeatherSpec): CommandOutcome =
         sessionOrNull()?.execute(HryCommands.weather(spec)) ?: CommandOutcome.NotConnected
@@ -746,7 +852,7 @@ class WatchConnectionManager(
     }
 
     private suspend fun refreshAlarms(session: HrySession) {
-        val outcome = session.execute(HryCommands.queryAlarms(), expectData = true, timeoutMs = 3_000)
+        val outcome = session.execute(HryCommands.queryAlarms(), expectData = true, timeoutMs = 5_000)
         if (outcome is CommandOutcome.Data) {
             _snapshot.update {
                 it.copy(alarms = HryParsers.alarms(outcome.payload), updatedAt = System.currentTimeMillis())

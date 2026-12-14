@@ -334,13 +334,14 @@ object HryParsers {
                 rawNibble = high,
             )
         }
-        val maxByte = if (payload.size > 13) payload[13].toInt() and 0xFF else null
+        // Byte 12 is the MAX channel; bytes 13..19 are reserved.
+        val maxByte = if (payload.size > 12) payload[12].toInt() and 0xFF else null
         return NotificationSettingsInfo(
             rawHex = Hry.hex(payload),
             channels = channels,
             maxShow = maxByte?.let { (it and 0x10) == 0x10 },
             maxEnabled = maxByte?.let { (it and 0x20) == 0x20 },
-            trailingHex = if (payload.size > 14) Hry.hex(payload.copyOfRange(14, payload.size)) else "",
+            trailingHex = if (payload.size > 13) Hry.hex(payload.copyOfRange(13, payload.size)) else "",
         )
     }
 

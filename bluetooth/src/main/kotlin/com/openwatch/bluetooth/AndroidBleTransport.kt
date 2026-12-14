@@ -132,43 +132,66 @@ class AndroidBleTransport(
             val characteristic = rxCharacteristic ?: throw IOException("RX characteristic is not ready")
             log(LogEntry.Direction.TX, "write", Hry.hex(bytes))
             val properties = characteristic.properties
-            val writeType = if (properties and BluetoothGattCharacteristic.PROPERTY_WRITE != 0) {
-                BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-            } else {
+            // NUS RX advertises both WRITE and WRITE_NO_RESPONSE. HryFine uses
+            // no-response; waiting for a GATT callback on this characteristic
+            // costs seconds per frame and stalls the whole snapshot.
+            val noResponse = properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0
+            val writeType = if (noResponse) {
                 BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+            } else {
+                BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
             }
-            var lastError: Exception? = null
-            for (attempt in 0 until 3) {
-                val waiter = CompletableDeferred<Unit>()
-                writeWaiter = waiter
-                val accepted = try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        gatt.writeCharacteristic(characteristic, bytes, writeType) == BluetoothStatusCodes.SUCCESS
-                    } else {
-                        @Suppress("DEPRECATION")
-                        run {
-                            characteristic.writeType = writeType
-                            characteristic.value = bytes
-                            gatt.writeCharacteristic(characteristic)
-                        }
+            val chunkSize = (mtu - 3).coerceAtLeast(20)
+            for (chunk in bytes.toList().chunked(chunkSize)) {
+                writeChunk(gatt, characteristic, chunk.toByteArray(), writeType, noResponse)
+            }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private suspend fun writeChunk(
+        gatt: BluetoothGatt,
+        characteristic: BluetoothGattCharacteristic,
+        bytes: ByteArray,
+        writeType: Int,
+        noResponse: Boolean,
+    ) {
+        var lastError: Exception? = null
+        for (attempt in 0 until 3) {
+            val waiter = CompletableDeferred<Unit>()
+            writeWaiter = waiter
+            val accepted = try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    gatt.writeCharacteristic(characteristic, bytes, writeType) == BluetoothStatusCodes.SUCCESS
+                } else {
+                    @Suppress("DEPRECATION")
+                    run {
+                        characteristic.writeType = writeType
+                        characteristic.value = bytes
+                        gatt.writeCharacteristic(characteristic)
                     }
-                } catch (error: Exception) {
-                    lastError = error
-                    false
                 }
-                if (accepted) {
-                    // One GATT operation at a time: wait for the stack callback before the next write.
+            } catch (error: Exception) {
+                lastError = error
+                false
+            }
+            if (accepted) {
+                if (!noResponse) {
+                    // One GATT operation at a time: wait for the stack callback before the next chunk.
                     if (withTimeoutOrNull(2_000) { waiter.await() } == null) {
                         log(LogEntry.Direction.SYSTEM, "write callback timeout", "continuing after 2 s")
                     }
-                    writeWaiter = null
-                    return@withLock
+                } else {
+                    // HryFine paces 20-byte chunks by 20 ms.
+                    delay(20)
                 }
                 writeWaiter = null
-                delay(200L * (attempt + 1))
+                return
             }
-            throw IOException("writeCharacteristic rejected after retries", lastError)
+            writeWaiter = null
+            delay(200L * (attempt + 1))
         }
+        throw IOException("writeCharacteristic rejected after retries", lastError)
     }
 
     @SuppressLint("MissingPermission")

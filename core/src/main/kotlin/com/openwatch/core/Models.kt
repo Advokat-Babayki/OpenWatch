@@ -245,6 +245,7 @@ interface WatchDevice {
         intervalMinutes: Int,
         daysMask: Int = 0x7F,
     ): CommandOutcome
+    suspend fun writeAlarms(alarms: List<AlarmWrite>): CommandOutcome
     suspend fun setUnits(metric: Boolean): CommandOutcome
     suspend fun startSpo2(enabled: Boolean): CommandOutcome
     suspend fun startBloodPressure(enabled: Boolean): CommandOutcome
@@ -257,20 +258,21 @@ data class WatchLanguage(
 )
 
 object WatchLanguages {
-    /** Codes from the HryFine APK language table. Code 8 is unknown in available sources and is omitted. */
+    /** Exact HryFine DeviceLanguageUtils table. English is 0, Russian is 11. */
     val all: List<WatchLanguage> = listOf(
-        WatchLanguage(33, "en", "English"),
-        WatchLanguage(11, "ru", "Русский"),
-        WatchLanguage(29, "uk", "Українська"),
+        WatchLanguage(0, "en", "English"),
         WatchLanguage(1, "zh", "中文"),
+        WatchLanguage(2, "zh-", "繁體中文"),
         WatchLanguage(3, "fr", "Français"),
         WatchLanguage(4, "es", "Español"),
         WatchLanguage(5, "pl", "Polski"),
         WatchLanguage(6, "pt", "Português"),
         WatchLanguage(7, "it", "Italiano"),
+        WatchLanguage(8, "de", "Deutsch"),
         WatchLanguage(9, "nl", "Nederlands"),
         WatchLanguage(10, "tr", "Türkçe"),
-        WatchLanguage(12, "cs", "Čeština"),
+        WatchLanguage(11, "ru", "Русский"),
+        WatchLanguage(12, "cz", "Čeština"),
         WatchLanguage(13, "fa", "فارسی"),
         WatchLanguage(14, "hu", "Magyar"),
         WatchLanguage(15, "el", "Ελληνικά"),
@@ -287,13 +289,16 @@ object WatchLanguages {
         WatchLanguage(26, "sv", "Svenska"),
         WatchLanguage(27, "iw", "עברית"),
         WatchLanguage(28, "fi", "Suomi"),
+        WatchLanguage(29, "uk", "Українська"),
         WatchLanguage(30, "hr", "Hrvatski"),
         WatchLanguage(31, "km", "ខ្មែរ"),
         WatchLanguage(32, "bg", "Български"),
+        WatchLanguage(33, "ur", "اردو"),
         WatchLanguage(34, "da", "Dansk"),
         WatchLanguage(35, "ro", "Română"),
         WatchLanguage(36, "sl", "Slovenščina"),
         WatchLanguage(37, "bn", "বাংলা"),
+        WatchLanguage(38, "sk", "Slovenčina"),
     )
 
     fun byCode(code: Int): WatchLanguage? = all.firstOrNull { it.code == code }

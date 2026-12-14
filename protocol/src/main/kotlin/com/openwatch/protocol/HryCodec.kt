@@ -25,7 +25,12 @@ object Hry {
     const val KEY_LANGUAGE = 0x15
     const val KEY_WATER = 0x21
     const val KEY_STEP_GOAL = 0x03
-    const val KEY_SEDENTARY = 0x14
+    /** HryFine KEY_SETTING_SEDENTARY_REMIND = 5 (decimal). */
+    const val KEY_SEDENTARY = 0x05
+    /** Read-only sedentary query, HryFine command 20 (0x14). */
+    const val KEY_SEDENTARY_QUERY = 0x14
+    /** HryFine KEY_SETTING_NEW_REMIND = 34 (0x22). */
+    const val KEY_NOTIFICATION_FILTER = 0x22
 
     fun hex(bytes: ByteArray): String =
         bytes.joinToString(" ") { String.format(Locale.US, "%02X", it.toInt() and 0xFF) }
@@ -123,6 +128,32 @@ object HryCodec {
             auxiliary = ((bytes[6].toInt() and 0xFF) shl 8) or (bytes[7].toInt() and 0xFF),
             status = bytes[8].toInt() and 0xFF,
         )
+    }
+
+    /**
+     * Query replies often use a different key than the request:
+     * 09/00 -> 09/09, 08/00 -> 08/10, 0F/01 -> 0F/09, 05/0A -> 05/02.
+     * Matching by command alone can consume an unsolicited frame from a
+     * different query; these are the known request/reply pairs.
+     */
+    fun expectedResponseKeys(command: Int, key: Int): Set<Int> = when (command to key) {
+        // Captured: F3/00 -> F3/F3, 11/00 -> 11/11.
+        0xF3 to 0x00 -> setOf(0xF3)
+        0x19 to 0x00 -> setOf(0x00)
+        0x09 to 0x00 -> setOf(0x09)
+        0x08 to 0x00 -> setOf(0x10)
+        0x05 to 0x0A -> setOf(0x02)
+        0x05 to 0x01 -> setOf(0x07, 0x02, 0x08)
+        0x05 to 0x04 -> setOf(0x04)
+        0x05 to 0x0D -> setOf(0x04)
+        0x0F to 0x01 -> setOf(0x09)
+        0x0F to 0x04 -> setOf(0x05)
+        0x13 to 0x01 -> setOf(0x01, 0x13)
+        0x11 to 0x00 -> setOf(0x11)
+        0x20 to 0x00 -> setOf(0x20)
+        0x12 to 0x00 -> setOf(0x12, 0x00)
+        0x14 to 0x00 -> setOf(0x14, 0x00)
+        else -> setOf(key)
     }
 
     fun encodeAck(command: Int, key: Int, status: Int = 1, auxiliary: Int = 0): ByteArray {

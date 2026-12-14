@@ -8,11 +8,13 @@ import android.media.RingtoneManager
 import android.view.KeyEvent
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.openwatch.core.AlarmWrite
 import com.openwatch.core.CommandOutcome
 import com.openwatch.core.ConnectionStatus
 import com.openwatch.core.NotificationApp
 import com.openwatch.core.PrivacyMask
 import com.openwatch.core.ScannedWatch
+import com.openwatch.core.WatchAlarm
 import com.openwatch.core.WatchEvent
 import com.openwatch.core.WatchLanguages
 import com.openwatch.protocol.Hry
@@ -32,6 +34,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.util.Date
 import java.util.Locale
 
@@ -112,7 +115,6 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
             watch.state.collect { current ->
                 if (current.status in setOf(
                         ConnectionStatus.DISCONNECTED,
-                        ConnectionStatus.FAILED,
                         ConnectionStatus.PERMISSION_REQUIRED,
                     )
                 ) {
@@ -353,6 +355,68 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
             _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.msg_sedentary_saved)))
         }
     }
+
+    fun addAlarm(hour: Int, minute: Int, daysMask: Int) {
+        val current = watch.snapshot.value.alarms?.alarms.orEmpty()
+        if (current.size >= 5) {
+            viewModelScope.launch {
+                _messages.emit(getApplication<Application>().getString(R.string.msg_alarms_max))
+            }
+            return
+        }
+        val today = LocalDate.now()
+        val used = current.map { it.serialId }.toSet()
+        val id = (0..4).firstOrNull { it !in used } ?: 0
+        persistAlarms(
+            current.map { it.toWrite() } + AlarmWrite(
+                year = today.year,
+                month = today.monthValue,
+                day = today.dayOfMonth,
+                hour = hour,
+                minute = minute,
+                id = id,
+                daysMask = daysMask and 0x7F,
+            ),
+        )
+    }
+
+    fun updateAlarm(index: Int, hour: Int, minute: Int, daysMask: Int) {
+        val current = watch.snapshot.value.alarms?.alarms.orEmpty()
+        if (index !in current.indices) return
+        persistAlarms(
+            current.mapIndexed { i, alarm ->
+                if (i == index) {
+                    alarm.toWrite().copy(hour = hour, minute = minute, daysMask = daysMask and 0x7F)
+                } else {
+                    alarm.toWrite()
+                }
+            },
+        )
+    }
+
+    fun deleteAlarm(index: Int) {
+        val current = watch.snapshot.value.alarms?.alarms.orEmpty()
+        if (index !in current.indices) return
+        persistAlarms(current.filterIndexed { i, _ -> i != index }.map { it.toWrite() })
+    }
+
+    private fun persistAlarms(alarms: List<AlarmWrite>) {
+        viewModelScope.launch {
+            val outcome = runCatching { watch.writeAlarms(alarms) }
+                .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.msg_alarms_saved)))
+        }
+    }
+
+    private fun WatchAlarm.toWrite() = AlarmWrite(
+        year = year,
+        month = month,
+        day = day,
+        hour = hour,
+        minute = minute,
+        id = serialId,
+        daysMask = repeatMask,
+    )
 
     fun setAutoConnect(enabled: Boolean) {
         viewModelScope.launch { appSettings.setAutoConnect(enabled) }

@@ -262,4 +262,6 @@
 
     <string name="permission_body">OpenWatch needs Bluetooth permissions to find and connect to the watch.</string>
     <string name="grant">Grant</string>
+    <string name="msg_alarms_saved">Alarms saved and read back</string>
+    <string name="msg_alarms_max">The watch supports at most 5 alarms</string>
 </resources>

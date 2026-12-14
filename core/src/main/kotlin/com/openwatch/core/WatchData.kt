@@ -51,6 +51,17 @@ data class WaterReminderInfo(
     val enabled: Boolean get() = switchRaw != 0
 }
 
+/** Writable five-byte alarm record. HryFine uses the creation date plus a day mask. */
+data class AlarmWrite(
+    val year: Int,
+    val month: Int,
+    val day: Int,
+    val hour: Int,
+    val minute: Int,
+    val id: Int,
+    val daysMask: Int,
+)
+
 /** A five-byte alarm record: packed time + repeat mask. */
 data class WatchAlarm(
     val index: Int,

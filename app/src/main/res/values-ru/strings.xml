@@ -262,4 +262,6 @@
 
     <string name="permission_body">OpenWatch нужны разрешения Bluetooth, чтобы находить часы и подключаться к ним.</string>
     <string name="grant">Разрешить</string>
+    <string name="msg_alarms_saved">Будильники сохранены и прочитаны обратно</string>
+    <string name="msg_alarms_max">На часах максимум 5 будильников</string>
 </resources>

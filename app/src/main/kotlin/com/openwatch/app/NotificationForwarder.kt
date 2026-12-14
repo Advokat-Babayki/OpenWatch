@@ -4,6 +4,8 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
+import com.openwatch.core.ConnectionStatus
+import com.openwatch.core.NotificationApp
 import com.openwatch.core.NotificationText
 import com.openwatch.core.NotificationTypeMapper
 import kotlinx.coroutines.CoroutineScope
@@ -15,6 +17,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class LastNotification(
     val at: Long,
@@ -41,13 +47,34 @@ object NotificationInsights {
 }
 
 class NotificationForwarder : NotificationListenerService() {
+    private data class PendingNotification(
+        val packageName: String,
+        val type: NotificationApp,
+        val text: String,
+        val at: Long = System.currentTimeMillis(),
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val recent = mutableMapOf<String, Long>()
     private val lastBodies = mutableMapOf<String, String>()
     private val activeCalls = mutableSetOf<String>()
+    private val pending = ConcurrentLinkedQueue<PendingNotification>()
+    private val connecting = AtomicBoolean(false)
+    private val flushMutex = Mutex()
 
     private val container: AppContainer
         get() = (application as OpenWatchApplication).container
+
+    override fun onCreate() {
+        super.onCreate()
+        scope.launch {
+            container.watch.state.collect { state ->
+                if (state.status == ConnectionStatus.READY) {
+                    flushPending()
+                }
+            }
+        }
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val notification = sbn?.notification ?: return
@@ -122,32 +149,70 @@ class NotificationForwarder : NotificationListenerService() {
 
     private fun sendNotification(
         packageName: String,
-        type: com.openwatch.core.NotificationApp,
+        type: NotificationApp,
         text: String,
     ) {
         val watch = container.watch
         NotificationInsights.noteResult(packageName, type.id, text, "Android → BLE queued")
-        if (watch.state.value.status != com.openwatch.core.ConnectionStatus.READY) {
-            NotificationInsights.noteResult(packageName, type.id, text, "not connected")
+        if (watch.state.value.status != ConnectionStatus.READY) {
+            while (pending.size >= 10) pending.poll()
+            pending.add(PendingNotification(packageName, type, text))
+            NotificationInsights.noteResult(packageName, type.id, text, "reconnecting")
+            requestConnection()
             return
         }
+        scope.launch { pushOne(PendingNotification(packageName, type, text)) }
+    }
+
+    private fun requestConnection() {
+        if (!connecting.compareAndSet(false, true)) return
         scope.launch {
-            val outcome = runCatching { watch.pushNotification(type.id, text) }
-                .getOrElse { com.openwatch.core.CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
-            val phase = when (outcome) {
-                is com.openwatch.core.CommandOutcome.Data -> "ACK + data"
-                is com.openwatch.core.CommandOutcome.Acked -> "ACK"
-                com.openwatch.core.CommandOutcome.Timeout -> "timeout"
-                com.openwatch.core.CommandOutcome.NotConnected -> "not connected"
-                is com.openwatch.core.CommandOutcome.Failed -> "failed: ${outcome.message}"
+            try {
+                val saved = container.settings.awaitSettings()
+                val address = saved.lastAddress ?: return@launch
+                val status = container.watch.state.value.status
+                if (status == ConnectionStatus.READY || status == ConnectionStatus.CONNECTING) return@launch
+                runCatching { WatchService.start(applicationContext) }
+                runCatching { container.watch.connect(address, saved.lastName) }
+            } finally {
+                connecting.set(false)
             }
-            NotificationInsights.noteResult(packageName, type.id, text, phase)
+        }
+    }
+
+    private suspend fun pushOne(item: PendingNotification) {
+        if (System.currentTimeMillis() - item.at > 60_000) return
+        val outcome = runCatching {
+            container.watch.pushNotification(item.type.id, item.text)
+        }.getOrElse { com.openwatch.core.CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+        val phase = when (outcome) {
+            is com.openwatch.core.CommandOutcome.Data -> "ACK + data"
+            is com.openwatch.core.CommandOutcome.Acked -> "ACK"
+            com.openwatch.core.CommandOutcome.Timeout -> "timeout"
+            com.openwatch.core.CommandOutcome.NotConnected -> "not connected"
+            is com.openwatch.core.CommandOutcome.Failed -> "failed: ${outcome.message}"
+        }
+        NotificationInsights.noteResult(item.packageName, item.type.id, item.text, phase)
+    }
+
+    private fun flushPending() {
+        scope.launch {
+            flushMutex.withLock {
+                if (container.watch.state.value.status != ConnectionStatus.READY) return@withLock
+                while (true) {
+                    val item = pending.poll() ?: break
+                    pushOne(item)
+                }
+            }
         }
     }
 
     private fun sendCall(active: Boolean, caller: String) {
         val watch = container.watch
-        if (watch.state.value.status != com.openwatch.core.ConnectionStatus.READY) return
+        if (watch.state.value.status != ConnectionStatus.READY) {
+            if (active) requestConnection()
+            return
+        }
         scope.launch {
             runCatching { watch.pushCall(active, caller) }
         }

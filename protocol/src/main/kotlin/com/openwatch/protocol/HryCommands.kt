@@ -6,8 +6,8 @@ import java.time.LocalDateTime
 data class AlarmSpec(
     val year: Int,
     val month: Int,
-    /** Protocol weekday: Sunday = 1 ... Saturday = 7. */
-    val dayOfWeek: Int,
+    /** Calendar day of month (5 packed bits), not a weekday. */
+    val day: Int,
     val hour: Int,
     val minute: Int,
     val id: Int,
@@ -122,7 +122,7 @@ object HryCommands {
             val offset = index * 5
             payload[offset] = ((((alarm.year - 2000) shl 2) + ((alarm.month and 15) shr 2)) and 0xFF).toByte()
             payload[offset + 1] =
-                (((alarm.month and 3) shl 6) + (alarm.dayOfWeek shl 1) + (alarm.hour shr 4)).toByte()
+                (((alarm.month and 3) shl 6) + (alarm.day shl 1) + (alarm.hour shr 4)).toByte()
             payload[offset + 2] = (((alarm.hour and 15) shl 4) + (alarm.minute shr 2)).toByte()
             payload[offset + 3] = (((alarm.minute and 3) shl 6) + (alarm.id shl 3)).toByte()
             payload[offset + 4] = alarm.daysMask.toByte()
@@ -140,8 +140,17 @@ object HryCommands {
     fun queryTodayActivity(): HryFrame = HryFrame(Hry.CMD_ACTIVITY, 0x0A, ByteArray(0))
     fun startActivitySync(): HryFrame = HryFrame(Hry.CMD_ACTIVITY, 0x07, ByteArray(0))
     fun queryWaterReminder(): HryFrame = HryFrame(0x11, 0x00, ByteArray(0))
-    fun queryNotificationSettings(): HryFrame = HryFrame(0x18, 0x00, ByteArray(0))
-    fun querySedentaryReminder(): HryFrame = HryFrame(0x14, 0x00, ByteArray(0))
+    /** HryFine command 18 decimal (0x12), not 0x18. */
+    fun queryNotificationSettings(): HryFrame = HryFrame(Hry.KEY_NOTIFICATION, 0x00, ByteArray(0))
+    fun querySedentaryReminder(): HryFrame = HryFrame(Hry.KEY_SEDENTARY_QUERY, 0x00, ByteArray(0))
+
+    /** Enable show + enabled for every HryFine notification channel, including Other. */
+    fun enableAllNotifications(): HryFrame {
+        val payload = ByteArray(20)
+        for (i in 0..11) payload[i] = 0x33
+        payload[12] = 0x30 // MAX: show bit 4 + enabled bit 5
+        return HryFrame(Hry.CMD_SETTINGS, Hry.KEY_NOTIFICATION_FILTER, payload)
+    }
     fun queryOtaIdentity(): HryFrame = HryFrame(0x13, 0x01, ByteArray(0))
     fun queryProductIdentity(): HryFrame = HryFrame(0x20, 0x00, ByteArray(0))
     fun queryBtState(): HryFrame = HryFrame(Hry.CMD_SETTINGS, 0x3C, ByteArray(0))

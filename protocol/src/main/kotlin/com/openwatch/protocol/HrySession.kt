@@ -32,6 +32,8 @@ class HrySession(
         val key: Int,
         val expectData: Boolean,
         val result: CompletableDeferred<CommandOutcome>,
+        val expectedKeys: Set<Int>,
+        val startedAt: Long = System.currentTimeMillis(),
         val ackReceived: AtomicBoolean = AtomicBoolean(false),
     )
 
@@ -63,8 +65,9 @@ class HrySession(
         frame: HryFrame,
         expectData: Boolean = false,
         timeoutMs: Long = if (expectData) 6000L else 4000L,
+        expectedKeys: Set<Int> = HryCodec.expectedResponseKeys(frame.command, frame.key),
     ): CommandOutcome = mutex.withLock {
-        val request = Pending(frame.command, frame.key, expectData, CompletableDeferred())
+        val request = Pending(frame.command, frame.key, expectData, CompletableDeferred(), expectedKeys)
         pending.set(request)
         try {
             val encoded = HryCodec.encode(frame)
@@ -102,7 +105,9 @@ class HrySession(
             is Incoming.Ack -> {
                 val ack = message.ack
                 val request = pending.get()
-                if (request != null && ack.command == request.command && (ack.key == request.key || ack.key == 0)) {
+                if (request != null && ack.command == request.command &&
+                    (ack.key == request.key || ack.key == 0 || ack.key in request.expectedKeys)
+                ) {
                     if (!ack.isSuccess) {
                         request.result.complete(CommandOutcome.Failed("ACK status ${ack.status}"))
                     } else if (request.expectData) {
@@ -117,7 +122,7 @@ class HrySession(
                 val frame = message.frame
                 frameFlow.tryEmit(frame)
                 val request = pending.get()
-                if (request != null && frame.command == request.command && (request.expectData || frame.key == request.key)) {
+                if (request != null && frame.command == request.command && frame.key in request.expectedKeys) {
                     request.result.complete(CommandOutcome.Data(frame.command, frame.key, frame.payload))
                 }
             }
