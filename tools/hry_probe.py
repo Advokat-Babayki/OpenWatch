@@ -6,7 +6,7 @@ It never sends reset, factory-test, binding or OTA commands.
 
 Usage:
     python3 tools/hry_probe.py --name "Watch 10"
-    python3 tools/hry_probe.py --address 41:42:C6:40:F0:21
+    python3 tools/hry_probe.py --address AA:BB:CC:DD:EE:FF
     python3 tools/hry_probe.py --list
 
 Requires: bleak >= 0.22 (pip install -r tools/requirements.txt)
