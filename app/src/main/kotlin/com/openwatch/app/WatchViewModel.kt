@@ -11,6 +11,8 @@ import androidx.lifecycle.viewModelScope
 import com.openwatch.core.ActivityTotal
 import com.openwatch.core.AlarmWrite
 import com.openwatch.core.CommandOutcome
+import com.openwatch.core.Contact
+import com.openwatch.core.DailyWeather
 import com.openwatch.core.ConnectionStatus
 import com.openwatch.core.NotificationApp
 import com.openwatch.core.PrivacyMask
@@ -100,6 +102,7 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
+
     private var scanJob: Job? = null
     private var heartJob: Job? = null
     private var spo2Job: Job? = null
@@ -118,21 +121,41 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
                         _lastHeartRateRaw.value = event.hex
                         val parsed = runCatching { HryParsers.heartRate(Hry.parseHex(event.hex)) }.getOrNull()
                         FileLog.append("EVENT heart rate ${parsed?.samples?.lastOrNull()?.bpm} raw=${event.hex.take(120)}")
-                        parsed?.samples?.lastOrNull()?.bpm?.let { bpm ->
-                            _heartRateBpm.value = bpm
-                            viewModelScope.launch { appSettings.recordPulse(bpm) }
+                        parsed?.let { history ->
+                            val date = "%04d-%02d-%02d".format(history.year, history.month, history.day)
+                            viewModelScope.launch { appSettings.recordHeartRate(date, history.samples) }
+                            history.samples.lastOrNull()?.bpm?.let { bpm ->
+                                _heartRateBpm.value = bpm
+                                viewModelScope.launch { appSettings.recordPulse(bpm) }
+                            }
                         }
                     }
                     is WatchEvent.Spo2Raw -> {
                         val parsed = runCatching { HryParsers.spo2(Hry.parseHex(event.hex)) }.getOrNull()
                         FileLog.append("EVENT spo2 ${parsed?.percent} raw=${event.hex.take(120)}")
-                        parsed?.let { _spo2.value = it.percent }
+                        parsed?.let {
+                            _spo2.value = it.percent
+                            val date = "%04d-%02d-%02d".format(it.year, it.month, it.day)
+                            viewModelScope.launch { appSettings.recordSpo2(date, it.timeSeconds, it.percent) }
+                        }
                     }
                     is WatchEvent.BloodPressureRaw -> {
+                        val history = runCatching { HryParsers.bloodPressureHistory(Hry.parseHex(event.hex)) }.getOrNull()
                         val parsed = runCatching { HryParsers.bloodPressure(Hry.parseHex(event.hex)) }.getOrNull()
                         FileLog.append("EVENT bp ${parsed?.systolic}/${parsed?.diastolic} raw=${event.hex.take(120)}")
                         parsed?.let { _bloodPressure.value = it.systolic to it.diastolic }
+                        history?.let {
+                            val date = "%04d-%02d-%02d".format(it.year, it.month, it.day)
+                            viewModelScope.launch { appSettings.recordBloodPressure(date, it.samples) }
+                        }
                     }
+                    is WatchEvent.SleepSummaryData -> {
+                        FileLog.append("EVENT sleep ${event.summary.lightMinutes}/${event.summary.deepMinutes}/${event.summary.awakeMinutes}")
+                        viewModelScope.launch { appSettings.recordSleep(event.summary) }
+                    }
+                    is WatchEvent.CameraOpen -> CameraActivity.start(getApplication())
+                    is WatchEvent.CameraCapture -> sendCameraBroadcast(CameraActivity.ACTION_CAPTURE)
+                    is WatchEvent.CameraClose -> sendCameraBroadcast(CameraActivity.ACTION_CLOSE)
                     is WatchEvent.ActivityDayData -> {
                         viewModelScope.launch { appSettings.recordActivity(event.day) }
                     }
@@ -444,6 +467,7 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
                     endHour = water?.endHour ?: 22,
                     intervalMinutes = water?.intervalMinutes ?: 60,
                     daysMask = water?.repeatMask ?: 0x7F,
+                    lunchBreak = water?.lunchBreakRaw == 1,
                 )
             }.getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
             _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.msg_water_saved)))
@@ -461,6 +485,7 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
                     threshold = sedentary?.threshold ?: 15,
                     daysMask = sedentary?.repeatMask ?: 0x7F,
                     enabled = enabled,
+                    lunchBreak = sedentary?.lunchBreakRaw == 1,
                 )
             }.getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
             _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.msg_sedentary_saved)))
@@ -528,6 +553,198 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
         id = serialId,
         daysMask = repeatMask,
     )
+
+    fun setRaiseWake(enabled: Boolean, startMinutes: Int, endMinutes: Int) {
+        launchAction(getApplication<Application>().getString(R.string.msg_raise_saved)) {
+            watch.setRaiseWake(enabled, startMinutes, endMinutes)
+        }
+    }
+
+    fun setSleepMonitoring(enabled: Boolean, startMinutes: Int, endMinutes: Int) {
+        launchAction(getApplication<Application>().getString(R.string.msg_sleep_saved)) {
+            watch.setSleepMonitoring(enabled, startMinutes, endMinutes)
+        }
+    }
+
+    fun setDnd(enabled: Boolean, startMinutes: Int, endMinutes: Int) {
+        launchAction(getApplication<Application>().getString(R.string.msg_dnd_saved)) {
+            watch.setDnd(enabled, startMinutes, endMinutes)
+        }
+    }
+
+    fun setAutoHeart(
+        enabled: Boolean,
+        sleepHeart: Boolean,
+        cycleMinutes: Int,
+        startMinutes: Int,
+        endMinutes: Int,
+    ) {
+        launchAction(getApplication<Application>().getString(R.string.msg_auto_heart_saved)) {
+            watch.setAutoHeart(enabled, sleepHeart, cycleMinutes, startMinutes, endMinutes)
+        }
+    }
+
+    fun setVibration(enabled: Boolean) {
+        launchAction(getApplication<Application>().getString(R.string.msg_vibration_saved)) {
+            watch.setVibration(enabled)
+        }
+    }
+
+    fun setWearingLeft(left: Boolean) {
+        launchAction(getApplication<Application>().getString(R.string.msg_wearing_saved)) {
+            watch.setWearingLeft(left)
+        }
+    }
+
+    fun setPowerSave(enabled: Boolean) {
+        viewModelScope.launch {
+            val outcome = runCatching { watch.setPowerSave(enabled) }
+                .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            if (outcome.isSuccess) appSettings.setPowerSave(enabled)
+            _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.msg_power_save_saved)))
+        }
+    }
+
+    fun applyProfile(name: String, sex: Int, age: Int, heightCm: Int, weightKg: Int) {
+        viewModelScope.launch {
+            val trimmed = name.trim()
+            val profileOutcome = runCatching { watch.setProfile(sex, age, heightCm, weightKg) }
+                .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            var nameOutcome: CommandOutcome = CommandOutcome.Acked(0, 0)
+            if (trimmed.isNotEmpty() && profileOutcome.isSuccess) {
+                nameOutcome = runCatching { watch.setUserName(trimmed) }
+                    .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            }
+            if (profileOutcome.isSuccess) {
+                appSettings.setProfile(
+                    appSettings.settings.value.profile.copy(
+                        name = if (trimmed.isNotEmpty()) trimmed else appSettings.settings.value.profile.name,
+                        sex = sex,
+                        age = age,
+                        heightCm = heightCm,
+                        weightKg = weightKg,
+                    ),
+                )
+            }
+            val outcome = if (profileOutcome.isSuccess) nameOutcome else profileOutcome
+            _messages.emit(
+                describe(outcome, getApplication<Application>().getString(R.string.msg_profile_saved)),
+            )
+        }
+    }
+
+    fun setWaterSchedule(
+        enabled: Boolean,
+        startHour: Int,
+        endHour: Int,
+        intervalMinutes: Int,
+        daysMask: Int,
+        lunchBreak: Boolean,
+    ) {
+        viewModelScope.launch {
+            val outcome = runCatching {
+                watch.setWaterReminder(
+                    enabled = enabled,
+                    startHour = startHour,
+                    endHour = endHour,
+                    intervalMinutes = intervalMinutes,
+                    daysMask = daysMask,
+                    lunchBreak = lunchBreak,
+                )
+            }.getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.msg_water_saved)))
+        }
+    }
+
+    fun setSedentarySchedule(
+        enabled: Boolean,
+        startHour: Int,
+        endHour: Int,
+        intervalMinutes: Int,
+        threshold: Int,
+        daysMask: Int,
+        lunchBreak: Boolean,
+    ) {
+        viewModelScope.launch {
+            val outcome = runCatching {
+                watch.setSedentary(
+                    startHour = startHour,
+                    endHour = endHour,
+                    intervalMinutes = intervalMinutes,
+                    threshold = threshold,
+                    daysMask = daysMask,
+                    enabled = enabled,
+                    lunchBreak = lunchBreak,
+                )
+            }.getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.msg_sedentary_saved)))
+        }
+    }
+
+    fun openCamera() {
+        CameraActivity.start(getApplication())
+        launchAction(getApplication<Application>().getString(R.string.camera_title)) {
+            watch.setCameraMode(true)
+        }
+    }
+
+    private fun sendCameraBroadcast(action: String) {
+        getApplication<Application>().sendBroadcast(
+            Intent(action).setPackage(getApplication<Application>().packageName),
+        )
+    }
+
+    fun addContact(name: String, number: String) {
+        val trimmedName = name.trim()
+        val trimmedNumber = number.trim()
+        val app = getApplication<Application>()
+        when {
+            trimmedName.isEmpty() || trimmedNumber.isEmpty() -> {
+                viewModelScope.launch { _messages.emit(app.getString(R.string.contact_invalid)) }
+                return
+            }
+            appSettings.settings.value.contacts.size >= 50 -> {
+                viewModelScope.launch { _messages.emit(app.getString(R.string.contact_max)) }
+                return
+            }
+            trimmedName.toByteArray(Charsets.UTF_8).size > 30 -> {
+                viewModelScope.launch { _messages.emit(app.getString(R.string.contact_name_too_long)) }
+                return
+            }
+            trimmedNumber.length > 20 -> {
+                viewModelScope.launch { _messages.emit(app.getString(R.string.contact_number_too_long)) }
+                return
+            }
+        }
+        viewModelScope.launch {
+            appSettings.setContacts(appSettings.settings.value.contacts + Contact(trimmedName, trimmedNumber))
+            _messages.emit(app.getString(R.string.contacts_saved))
+        }
+    }
+
+    fun deleteContact(index: Int) {
+        viewModelScope.launch {
+            val current = appSettings.settings.value.contacts
+            if (index in current.indices) {
+                appSettings.setContacts(current.filterIndexed { i, _ -> i != index })
+            }
+        }
+    }
+
+    fun syncContacts() {
+        viewModelScope.launch {
+            val contacts = appSettings.settings.value.contacts
+            val outcome = runCatching { watch.syncContacts(contacts) }
+                .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.contacts_synced)))
+        }
+    }
+
+    fun setSos(contact: Contact) {
+        launchAction(getApplication<Application>().getString(R.string.sos_set)) {
+            watch.setSos(contact.name, contact.number)
+        }
+    }
 
     fun setAutoConnect(enabled: Boolean) {
         viewModelScope.launch { appSettings.setAutoConnect(enabled) }

@@ -97,6 +97,12 @@ class WeatherSyncManager(
             }
             val outcome = watch.pushWeather(fetch.spec)
             if (outcome.isSuccess) {
+                if (fetch.days.isNotEmpty()) {
+                    val forecast = watch.pushWeather7(fetch.days)
+                    if (!forecast.isSuccess) {
+                        FileLog.append("WEATHER7 failed ${describe(forecast)}")
+                    }
+                }
                 settings.setWeatherLastSync(System.currentTimeMillis())
                 _status.value = WeatherStatus(
                     message = context.getString(R.string.weather_sent, fetch.resolvedCity),

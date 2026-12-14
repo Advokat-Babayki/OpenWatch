@@ -25,7 +25,11 @@ data class WindowSetting(
     val switchRaw: Int,
     val startMinutes: Int,
     val endMinutes: Int,
-)
+    val cycleMinutes: Int? = null,
+    val heartSleepRaw: Int? = null,
+) {
+    val enabled: Boolean get() = switchRaw != 0
+}
 
 data class SedentaryReminderInfo(
     val rawHex: String,
@@ -134,6 +138,7 @@ data class WeatherSpec(
 data class HeartRateSample(
     val timeRaw: Long,
     val bpm: Int,
+    val type: Int = 0,
 )
 
 /** Candidate 05/04 layout: date, count, then count × (u32 time/offset, u32 bpm). */
@@ -152,6 +157,7 @@ data class SpO2Reading(
     val month: Int,
     val day: Int,
     val percent: Int,
+    val timeSeconds: Int = 0,
 )
 
 /** 05/05 blood-pressure reading: last sample carries systolic and diastolic bytes. */
@@ -162,6 +168,49 @@ data class BloodPressureReading(
     val day: Int,
     val systolic: Int,
     val diastolic: Int,
+)
+
+data class BloodPressureSample(
+    val timeSeconds: Int,
+    val systolic: Int,
+    val diastolic: Int,
+)
+
+data class BloodPressureHistory(
+    val rawHex: String,
+    val year: Int,
+    val month: Int,
+    val day: Int,
+    val samples: List<BloodPressureSample>,
+)
+
+/** 05/09 sleep summary: date, start offset, light, deep, end offset, awake (minutes). */
+data class SleepSummary(
+    val rawHex: String,
+    val year: Int,
+    val month: Int,
+    val day: Int,
+    val startMinutes: Int,
+    val lightMinutes: Int,
+    val deepMinutes: Int,
+    val endMinutes: Int,
+    val awakeMinutes: Int,
+)
+
+/** One phone-book entry synced to the watch (name <= 30 UTF-8 bytes, number <= 20 chars). */
+data class Contact(
+    val name: String,
+    val number: String,
+)
+
+/** One day of the 02/23 seven-day weather forecast. */
+data class DailyWeather(
+    val year: Int,
+    val month: Int,
+    val day: Int,
+    val code: Int,
+    val minTemp: Int,
+    val maxTemp: Int,
 )
 
 data class NotificationChannelSetting(

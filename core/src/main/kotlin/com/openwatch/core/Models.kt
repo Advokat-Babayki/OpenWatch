@@ -191,6 +191,7 @@ sealed interface WatchEvent {
     data class ActivityDayData(val day: ActivityDay) : WatchEvent
     data class DailyActivityData(val total: ActivityTotal) : WatchEvent
     data class ActivityBlock(val hex: String) : WatchEvent
+    data class SleepSummaryData(val summary: SleepSummary) : WatchEvent
 }
 
 data class LogEntry(
@@ -241,6 +242,7 @@ interface WatchDevice {
         threshold: Int = 0,
         daysMask: Int = 0x7F,
         enabled: Boolean = true,
+        lunchBreak: Boolean = false,
     ): CommandOutcome
     suspend fun setWaterReminder(
         enabled: Boolean,
@@ -248,11 +250,31 @@ interface WatchDevice {
         endHour: Int,
         intervalMinutes: Int,
         daysMask: Int = 0x7F,
+        lunchBreak: Boolean = false,
     ): CommandOutcome
     suspend fun writeAlarms(alarms: List<AlarmWrite>): CommandOutcome
     suspend fun setUnits(metric: Boolean): CommandOutcome
     suspend fun startSpo2(enabled: Boolean): CommandOutcome
     suspend fun startBloodPressure(enabled: Boolean): CommandOutcome
+    suspend fun pushWeather7(days: List<DailyWeather>): CommandOutcome = CommandOutcome.NotConnected
+    suspend fun setRaiseWake(enabled: Boolean, startMinutes: Int, endMinutes: Int): CommandOutcome = CommandOutcome.NotConnected
+    suspend fun setSleepMonitoring(enabled: Boolean, startMinutes: Int, endMinutes: Int): CommandOutcome = CommandOutcome.NotConnected
+    suspend fun setDnd(enabled: Boolean, startMinutes: Int, endMinutes: Int): CommandOutcome = CommandOutcome.NotConnected
+    suspend fun setAutoHeart(
+        enabled: Boolean,
+        sleepHeart: Boolean,
+        cycleMinutes: Int,
+        startMinutes: Int,
+        endMinutes: Int,
+    ): CommandOutcome = CommandOutcome.NotConnected
+    suspend fun setVibration(enabled: Boolean): CommandOutcome = CommandOutcome.NotConnected
+    suspend fun setWearingLeft(left: Boolean): CommandOutcome = CommandOutcome.NotConnected
+    suspend fun setProfile(sex: Int, age: Int, heightCm: Int, weightKg: Int): CommandOutcome = CommandOutcome.NotConnected
+    suspend fun setUserName(name: String): CommandOutcome = CommandOutcome.NotConnected
+    suspend fun setPowerSave(enabled: Boolean): CommandOutcome = CommandOutcome.NotConnected
+    suspend fun setCameraMode(enabled: Boolean): CommandOutcome = CommandOutcome.NotConnected
+    suspend fun setSos(name: String, number: String): CommandOutcome = CommandOutcome.NotConnected
+    suspend fun syncContacts(contacts: List<Contact>): CommandOutcome = CommandOutcome.NotConnected
 }
 
 data class WatchLanguage(

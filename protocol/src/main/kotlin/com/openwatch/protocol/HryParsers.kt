@@ -4,7 +4,9 @@ import com.openwatch.core.ActivityDay
 import com.openwatch.core.ActivityHour
 import com.openwatch.core.ActivityTotal
 import com.openwatch.core.AlarmList
+import com.openwatch.core.BloodPressureHistory
 import com.openwatch.core.BloodPressureReading
+import com.openwatch.core.BloodPressureSample
 import com.openwatch.core.CustomFaceInfo
 import com.openwatch.core.DeviceInfo
 import com.openwatch.core.Feature
@@ -16,6 +18,7 @@ import com.openwatch.core.NotificationSettingsInfo
 import com.openwatch.core.OtaIdentityInfo
 import com.openwatch.core.ProductIdentityInfo
 import com.openwatch.core.SedentaryReminderInfo
+import com.openwatch.core.SleepSummary
 import com.openwatch.core.SpO2Reading
 import com.openwatch.core.WatchAlarm
 import com.openwatch.core.WatchEvent
@@ -36,10 +39,18 @@ object HryParsers {
         val meaningfulSize = if (repeatedHeader) payload.size - 4 else minOf(payload.size, 27)
         if (meaningfulSize < 4) return null
         val block = payload.copyOfRange(0, meaningfulSize)
+        // A repeated header is padding, not flags. HryFine reads the same 2A28 value
+        // as 26 bytes with zeroes there, which turns the inverted sleep / power-save
+        // flags on. Evaluate those trailing bytes as zero to match the official app.
+        val flagsBlock = if (repeatedHeader) {
+            block + ByteArray(maxOf(0, 26 - block.size))
+        } else {
+            payload.copyOfRange(0, minOf(payload.size, 27))
+        }
         return Features(
             rawHex = Hry.hex(payload),
             enabled = Feature.entries
-                .filter { it.byteIndex < block.size && it.isEnabled(block) }
+                .filter { it.byteIndex < flagsBlock.size && it.isEnabled(flagsBlock) }
                 .toSet(),
             byteCount = meaningfulSize,
             trailingHex = if (repeatedHeader) {
@@ -200,11 +211,13 @@ object HryParsers {
                     vibration = (value[3].toInt() and 1) == 1
                 }
                 8 -> if (value.size >= 8) {
-                    // Tag 8 combines sleep switch, cycle and a window; the client calls it sleep.
+                    // Tag 8: switch, sleep-heart switch, cycle minutes (u16), window start/end (u16).
                     autoHeart = WindowSetting(
                         switchRaw = value[0].toInt() and 0xFF,
                         startMinutes = u16be(value, 4),
                         endMinutes = u16be(value, 6),
+                        cycleMinutes = u16be(value, 2),
+                        heartSleepRaw = value[1].toInt() and 0xFF,
                     )
                     extra[tag] = Hry.hex(value)
                 }
@@ -297,8 +310,8 @@ object HryParsers {
     }
 
     /**
-     * Candidate 05/04 heart-rate layout. Both 12-byte (count=1) and 28-byte (count=3)
-     * captures fit: date u16, count u16, then count × (u32 time/offset, u32 bpm).
+     * 05/04 heart-rate records: date u16, count, then count × 8-byte entries:
+     * u32 time/offset, type byte, two reserved bytes, BPM byte.
      */
     fun heartRate(payload: ByteArray): HeartRateHistory? {
         if (payload.size < 12) return null
@@ -310,9 +323,13 @@ object HryParsers {
         for (i in 0 until count) {
             val offset = 4 + i * 8
             if (offset + 8 > payload.size) break
-            val bpm = u32be(payload, offset + 4).toInt()
+            val bpm = payload[offset + 7].toInt() and 0xFF
             if (bpm in 30..220) {
-                samples += HeartRateSample(u32be(payload, offset), bpm)
+                samples += HeartRateSample(
+                    timeRaw = u32be(payload, offset),
+                    bpm = bpm,
+                    type = payload[offset + 4].toInt() and 0xFF,
+                )
             }
         }
         if (samples.isEmpty()) return null
@@ -325,7 +342,23 @@ object HryParsers {
         )
     }
 
+    /** 05/0E SpO2: date u16, then a single record with time u32 at 4..7 and percent at 11. */
     fun spo2(payload: ByteArray): SpO2Reading? {
+        if (payload.size >= 12) {
+            val b0 = payload[0].toInt() and 0xFF
+            val b1 = payload[1].toInt() and 0xFF
+            val percent = payload[11].toInt() and 0xFF
+            if (percent in 50..100) {
+                return SpO2Reading(
+                    rawHex = Hry.hex(payload),
+                    year = 2000 + ((b0 and 0x7F) shr 1),
+                    month = ((b0 and 1) shl 3) or (b1 shr 5),
+                    day = b1 and 0x1F,
+                    percent = percent,
+                    timeSeconds = u32be(payload, 4).toInt(),
+                )
+            }
+        }
         val sample = lastVitalSample(payload) ?: return null
         val offset = sample.first
         val value = u32be(payload, offset + 4).toInt().takeIf { it in 50..100 }
@@ -340,20 +373,84 @@ object HryParsers {
         )
     }
 
-    fun bloodPressure(payload: ByteArray): BloodPressureReading? {
-        val sample = lastVitalSample(payload) ?: return null
-        val offset = sample.first
-        val systolic = payload[offset + 6].toInt() and 0xFF
-        val diastolic = payload[offset + 7].toInt() and 0xFF
-        if (systolic !in 50..300 || diastolic !in 30..200 || systolic <= diastolic) return null
-        return BloodPressureReading(
+    /** 05/05: date u16, count at byte 3, then count × 8-byte samples. */
+    fun bloodPressureHistory(payload: ByteArray): BloodPressureHistory? {
+        if (payload.size < 12) return null
+        val b0 = payload[0].toInt() and 0xFF
+        val b1 = payload[1].toInt() and 0xFF
+        val count = payload[3].toInt() and 0xFF
+        if (count !in 1..50) return null
+        val samples = mutableListOf<BloodPressureSample>()
+        for (i in 0 until count) {
+            val offset = 4 + i * 8
+            if (offset + 8 > payload.size) break
+            val systolic = payload[offset + 6].toInt() and 0xFF
+            val diastolic = payload[offset + 7].toInt() and 0xFF
+            if (systolic in 50..300 && diastolic in 30..200 && systolic > diastolic) {
+                samples += BloodPressureSample(
+                    timeSeconds = u32be(payload, offset).toInt(),
+                    systolic = systolic,
+                    diastolic = diastolic,
+                )
+            }
+        }
+        if (samples.isEmpty()) return null
+        return BloodPressureHistory(
             rawHex = Hry.hex(payload),
-            year = sample.second.first,
-            month = sample.second.second,
-            day = sample.second.third,
-            systolic = systolic,
-            diastolic = diastolic,
+            year = 2000 + ((b0 and 0x7F) shr 1),
+            month = ((b0 and 1) shl 3) or (b1 shr 5),
+            day = b1 and 0x1F,
+            samples = samples,
         )
+    }
+
+    fun bloodPressure(payload: ByteArray): BloodPressureReading? {
+        val history = bloodPressureHistory(payload) ?: return null
+        val sample = history.samples.last()
+        return BloodPressureReading(
+            rawHex = history.rawHex,
+            year = history.year,
+            month = history.month,
+            day = history.day,
+            systolic = sample.systolic,
+            diastolic = sample.diastolic,
+        )
+    }
+
+    /** 05/09 sleep summary: date, start offset, light, deep, end offset, awake (minutes). */
+    fun sleepSummary(payload: ByteArray): SleepSummary? {
+        if (payload.size < 12) return null
+        val b0 = payload[0].toInt() and 0xFF
+        val b1 = payload[1].toInt() and 0xFF
+        val year = 2000 + ((b0 and 0x7F) shr 1)
+        val month = ((b0 and 1) shl 3) or (b1 shr 5)
+        val day = b1 and 0x1F
+        if (year !in 2000..2099 || month !in 1..12 || day !in 1..31) return null
+        val sleep = SleepSummary(
+            rawHex = Hry.hex(payload),
+            year = year,
+            month = month,
+            day = day,
+            startMinutes = u16be(payload, 2),
+            lightMinutes = u16be(payload, 4),
+            deepMinutes = u16be(payload, 6),
+            endMinutes = u16be(payload, 8),
+            awakeMinutes = u16be(payload, 10),
+        )
+        if (listOf(sleep.lightMinutes, sleep.deepMinutes, sleep.awakeMinutes).any { it > 1440 }) {
+            return SleepSummary(
+                rawHex = sleep.rawHex,
+                year = year,
+                month = month,
+                day = day,
+                startMinutes = sleep.startMinutes,
+                lightMinutes = 0,
+                deepMinutes = 0,
+                endMinutes = sleep.endMinutes,
+                awakeMinutes = 0,
+            )
+        }
+        return sleep
     }
 
     private fun lastVitalSample(payload: ByteArray): Pair<Int, Triple<Int, Int, Int>>? {
@@ -490,6 +587,8 @@ object HryParsers {
                 0x0C -> dailyActivity(frame.payload)?.let { WatchEvent.DailyActivityData(it) }
                     ?: WatchEvent.RawFrame(frame.command, frame.key, Hry.hex(frame.payload))
                 0x0E -> WatchEvent.Spo2Raw(Hry.hex(frame.payload))
+                0x09 -> sleepSummary(frame.payload)?.let { WatchEvent.SleepSummaryData(it) }
+                    ?: WatchEvent.RawFrame(frame.command, frame.key, Hry.hex(frame.payload))
                 0x08 -> WatchEvent.RawFrame(frame.command, frame.key, "")
                 else -> WatchEvent.RawFrame(frame.command, frame.key, Hry.hex(frame.payload))
             }

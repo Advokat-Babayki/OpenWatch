@@ -15,7 +15,9 @@ import com.openwatch.core.AlarmWrite
 import com.openwatch.core.BatteryState
 import com.openwatch.core.CommandOutcome
 import com.openwatch.core.ConnectionState
+import com.openwatch.core.Contact
 import com.openwatch.core.ConnectionStatus
+import com.openwatch.core.DailyWeather
 import com.openwatch.core.DeviceInfo
 import com.openwatch.core.Feature
 import com.openwatch.core.Features
@@ -30,10 +32,14 @@ import com.openwatch.core.WatchSnapshot
 import com.openwatch.protocol.Hry
 import com.openwatch.protocol.HryCommands
 import com.openwatch.protocol.HryFrame
+import com.openwatch.protocol.HryOta
 import com.openwatch.protocol.HryParsers
+import com.openwatch.protocol.OtaResponse
+import com.openwatch.protocol.OtaResponseAssembler
 import com.openwatch.protocol.HrySession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -284,6 +290,8 @@ class WatchConnectionManager(
     private suspend fun handshake() {
         syncTime()
         readDeviceInfo()
+        runCatching { sessionOrNull()?.execute(HryCommands.setCameraMode(false), timeoutMs = 2_000) }
+        runCatching { readWatchFaces() }
         sessionOrNull()?.let { current ->
             runCatching {
                 current.execute(
@@ -677,10 +685,11 @@ class WatchConnectionManager(
         threshold: Int,
         daysMask: Int,
         enabled: Boolean,
+        lunchBreak: Boolean,
     ): CommandOutcome {
         val session = sessionOrNull() ?: return CommandOutcome.NotConnected
         val outcome = session.execute(
-            HryCommands.setSedentary(startHour, endHour, intervalMinutes, threshold, daysMask, enabled),
+            HryCommands.setSedentary(startHour, endHour, intervalMinutes, threshold, daysMask, enabled, lunchBreak),
         )
         if (outcome.isSuccess) {
             delay(200)
@@ -696,10 +705,11 @@ class WatchConnectionManager(
         endHour: Int,
         intervalMinutes: Int,
         daysMask: Int,
+        lunchBreak: Boolean,
     ): CommandOutcome {
         val session = sessionOrNull() ?: return CommandOutcome.NotConnected
         val outcome = session.execute(
-            HryCommands.waterReminder(startHour, endHour, intervalMinutes, daysMask, enabled),
+            HryCommands.waterReminder(startHour, endHour, intervalMinutes, daysMask, enabled, lunchBreak),
         )
         if (outcome.isSuccess) {
             delay(200)
@@ -784,8 +794,207 @@ class WatchConnectionManager(
     override suspend fun pushWeather(spec: com.openwatch.core.WeatherSpec): CommandOutcome =
         sessionOrNull()?.execute(HryCommands.weather(spec)) ?: CommandOutcome.NotConnected
 
+    override suspend fun pushWeather7(days: List<DailyWeather>): CommandOutcome =
+        sessionOrNull()?.execute(HryCommands.weather7(days)) ?: CommandOutcome.NotConnected
+
     override suspend fun pushCall(active: Boolean, caller: String): CommandOutcome =
         sessionOrNull()?.execute(HryCommands.incomingCall(active, caller)) ?: CommandOutcome.NotConnected
+
+    override suspend fun setCameraMode(enabled: Boolean): CommandOutcome =
+        sessionOrNull()?.execute(HryCommands.setCameraMode(enabled)) ?: CommandOutcome.NotConnected
+
+    override suspend fun setSos(name: String, number: String): CommandOutcome =
+        sessionOrNull()?.execute(HryCommands.setSos(name, number)) ?: CommandOutcome.NotConnected
+
+    override suspend fun syncContacts(contacts: List<Contact>): CommandOutcome {
+        val file = runCatching {
+            HryOta.buildContactsFile(contacts.map { it.name to it.number })
+        }.getOrElse { return CommandOutcome.Failed(it.message ?: "invalid contacts") }
+        if (sessionOrNull() == null) return CommandOutcome.NotConnected
+        handshakeJob?.let { job ->
+            withTimeoutOrNull(20_000) { job.join() }
+            if (job.isActive) job.cancel()
+        }
+        return refreshMutex.withLock {
+            val currentTransport = transport ?: return@withLock CommandOutcome.NotConnected
+            if (_state.value.status != ConnectionStatus.READY) return@withLock CommandOutcome.NotConnected
+            transferOtaFile(currentTransport, HryOta.MAIN_CONTACT, 1, file)
+        }
+    }
+
+    private suspend fun transferOtaFile(
+        currentTransport: AndroidBleTransport,
+        main: Int,
+        second: Int,
+        file: ByteArray,
+    ): CommandOutcome {
+        val responses = Channel<OtaResponse>(Channel.UNLIMITED)
+        val assembler = OtaResponseAssembler()
+        val collector = scope.launch {
+            currentTransport.otaIncoming.collect { chunk ->
+                assembler.feed(chunk).forEach { responses.trySend(it) }
+            }
+        }
+        suspend fun awaitResponse(
+            timeoutMs: Long,
+            accept: (OtaResponse) -> Boolean,
+        ): OtaResponse? {
+            val deadline = System.currentTimeMillis() + timeoutMs
+            while (true) {
+                val remaining = deadline - System.currentTimeMillis()
+                if (remaining <= 0) return null
+                val response = withTimeoutOrNull(remaining) { responses.receive() } ?: return null
+                if (response is OtaResponse.Error) return response
+                if (accept(response)) return response
+            }
+        }
+        try {
+            log(LogEntry.Direction.SYSTEM, "ota transfer", "main=$main second=$second size=${file.size}")
+            runCatching { currentTransport.setNotifyEnabled(AndroidBleTransport.NUS_TX, false) }
+            delay(100)
+            val mtu = currentTransport.requestMtuSync(185)
+            if (!currentTransport.setNotifyEnabled(AndroidBleTransport.OTA_NOTIFY, true)) {
+                return CommandOutcome.Failed("OTA notify failed")
+            }
+            val requestedChunk = (mtu - 3).coerceAtLeast(20)
+            if (!currentTransport.writeOta(HryOta.startFile(main, second, requestedChunk, file.size))) {
+                return CommandOutcome.Failed("OTA start write failed")
+            }
+            val start = awaitResponse(10_000) { it is OtaResponse.Start || it is OtaResponse.Finish }
+            if (start is OtaResponse.Error) return CommandOutcome.Failed("OTA error ${start.code}")
+            if (start !is OtaResponse.Start) return CommandOutcome.Timeout
+            val params = start.parameters
+            val chunkSize = (params.deviceMtu - 1).coerceIn(1, 512)
+            val chunks = file.toList().chunked(chunkSize).map { it.toByteArray() }
+            val groupSize = params.groupPackets.coerceIn(1, 64)
+            val intervalMs = params.sendIntervalMs.coerceIn(0, 500)
+            var crc = 0
+            var index = 0
+            while (index < chunks.size) {
+                val end = minOf(index + groupSize, chunks.size)
+                for (i in index until end) {
+                    val chunk = chunks[i]
+                    crc = HryOta.crc8Update(crc, chunk)
+                    if (!currentTransport.writeOta(HryOta.dataFrame(chunk))) {
+                        return CommandOutcome.Failed("OTA data write failed")
+                    }
+                    delay(if (intervalMs > 0) intervalMs.toLong() else 5L)
+                }
+                if (!currentTransport.writeOta(HryOta.groupCrc(main, second, crc))) {
+                    return CommandOutcome.Failed("OTA group CRC write failed")
+                }
+                val group = awaitResponse(15_000) { it is OtaResponse.Group }
+                if (group is OtaResponse.Error) return CommandOutcome.Failed("OTA error ${group.code}")
+                if (group !is OtaResponse.Group) return CommandOutcome.Timeout
+                if (!group.ok) return CommandOutcome.Failed("OTA group rejected ${group.error}")
+                index = end
+                log(LogEntry.Direction.SYSTEM, "ota progress", "$index/${chunks.size}")
+            }
+            if (!currentTransport.writeOta(HryOta.fileCrc(main, second, crc))) {
+                return CommandOutcome.Failed("OTA file CRC write failed")
+            }
+            val finish = awaitResponse(15_000) { it is OtaResponse.Finish }
+            if (finish is OtaResponse.Error) return CommandOutcome.Failed("OTA error ${finish.code}")
+            if (finish !is OtaResponse.Finish) return CommandOutcome.Timeout
+            if (!finish.ok) return CommandOutcome.Failed("OTA file rejected ${finish.error}")
+            return CommandOutcome.Acked(main, second)
+        } catch (error: Exception) {
+            return CommandOutcome.Failed(error.message ?: error.javaClass.simpleName)
+        } finally {
+            collector.cancel()
+            runCatching { currentTransport.setNotifyEnabled(AndroidBleTransport.OTA_NOTIFY, false) }
+            delay(200)
+            runCatching { currentTransport.requestMtuSync(28) }
+            delay(700)
+            runCatching { currentTransport.setNotifyEnabled(AndroidBleTransport.NUS_TX, true) }
+            delay(300)
+        }
+    }
+
+    override suspend fun setRaiseWake(enabled: Boolean, startMinutes: Int, endMinutes: Int): CommandOutcome {
+        val session = sessionOrNull() ?: return CommandOutcome.NotConnected
+        val outcome = session.execute(HryCommands.setRaiseWake(enabled, startMinutes, endMinutes))
+        if (outcome.isSuccess) {
+            delay(200)
+            refreshSettings(session)
+        }
+        return outcome
+    }
+
+    override suspend fun setSleepMonitoring(enabled: Boolean, startMinutes: Int, endMinutes: Int): CommandOutcome {
+        val session = sessionOrNull() ?: return CommandOutcome.NotConnected
+        val outcome = session.execute(HryCommands.setSleepMonitoring(enabled, startMinutes, endMinutes))
+        if (outcome.isSuccess) {
+            delay(200)
+            refreshSettings(session)
+        }
+        return outcome
+    }
+
+    override suspend fun setDnd(enabled: Boolean, startMinutes: Int, endMinutes: Int): CommandOutcome {
+        val session = sessionOrNull() ?: return CommandOutcome.NotConnected
+        val outcome = session.execute(HryCommands.setDnd(enabled, startMinutes, endMinutes))
+        if (outcome.isSuccess) {
+            delay(200)
+            refreshSettings(session)
+        }
+        return outcome
+    }
+
+    override suspend fun setAutoHeart(
+        enabled: Boolean,
+        sleepHeart: Boolean,
+        cycleMinutes: Int,
+        startMinutes: Int,
+        endMinutes: Int,
+    ): CommandOutcome {
+        val session = sessionOrNull() ?: return CommandOutcome.NotConnected
+        val outcome = session.execute(
+            HryCommands.setAutoHeart(enabled, sleepHeart, cycleMinutes, startMinutes, endMinutes),
+        )
+        if (outcome.isSuccess) {
+            delay(200)
+            refreshSettings(session)
+        }
+        return outcome
+    }
+
+    override suspend fun setVibration(enabled: Boolean): CommandOutcome {
+        val session = sessionOrNull() ?: return CommandOutcome.NotConnected
+        val outcome = session.execute(HryCommands.setVibration(enabled))
+        if (outcome.isSuccess) {
+            delay(200)
+            refreshSettings(session)
+        }
+        return outcome
+    }
+
+    override suspend fun setWearingLeft(left: Boolean): CommandOutcome {
+        val session = sessionOrNull() ?: return CommandOutcome.NotConnected
+        val outcome = session.execute(HryCommands.setWearingLeft(left))
+        if (outcome.isSuccess) {
+            delay(200)
+            refreshSettings(session)
+        }
+        return outcome
+    }
+
+    override suspend fun setProfile(sex: Int, age: Int, heightCm: Int, weightKg: Int): CommandOutcome =
+        sessionOrNull()?.execute(HryCommands.setProfile(sex, age, heightCm, weightKg))
+            ?: CommandOutcome.NotConnected
+
+    override suspend fun setUserName(name: String): CommandOutcome =
+        sessionOrNull()?.execute(HryCommands.setUserName(name)) ?: CommandOutcome.NotConnected
+
+    override suspend fun setPowerSave(enabled: Boolean): CommandOutcome {
+        val session = sessionOrNull() ?: return CommandOutcome.NotConnected
+        val outcome = session.execute(HryCommands.setPowerSave(enabled))
+        if (outcome.isSuccess) {
+            delay(200)
+            session.execute(HryCommands.queryPowerSave(), expectData = true, timeoutMs = 2_500)
+        }
+        return outcome
+    }
 
     override suspend fun setLanguage(code: Int): CommandOutcome {
         val session = sessionOrNull() ?: return CommandOutcome.NotConnected

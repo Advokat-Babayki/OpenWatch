@@ -40,8 +40,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.openwatch.app.ActivityHistoryEntry
+import com.openwatch.app.BloodPressureHistoryEntry
+import com.openwatch.app.HeartRateHistoryEntry
 import com.openwatch.app.PulseHistoryEntry
 import com.openwatch.app.R
+import com.openwatch.app.SleepHistoryEntry
+import com.openwatch.app.Spo2HistoryEntry
 import com.openwatch.core.ActivityDay
 import com.openwatch.core.ActivityTotal
 import com.openwatch.core.formatKilocalories
@@ -66,6 +70,10 @@ fun HealthScreen(
     activity: ActivityDay?,
     activityUpdatedAt: Long?,
     activityHistory: List<ActivityHistoryEntry>,
+    heartRateHistory: List<HeartRateHistoryEntry>,
+    bloodPressureHistory: List<BloodPressureHistoryEntry>,
+    spo2History: List<Spo2HistoryEntry>,
+    sleepHistory: List<SleepHistoryEntry>,
     onStartHeart: () -> Unit,
     onStopHeart: () -> Unit,
     onStartSpo2: () -> Unit,
@@ -89,7 +97,21 @@ fun HealthScreen(
 
         item {
             SectionCard(title = stringResource(R.string.activity_history)) {
-                val history = activityHistory.takeLast(7).reversed()
+                val history = activityHistory.takeLast(14).reversed()
+                if (activityHistory.isNotEmpty()) {
+                    val week = activityHistory.takeLast(7).sumOf { it.steps }
+                    val month = activityHistory.takeLast(30).sumOf { it.steps }
+                    Text(
+                        text = stringResource(R.string.period_7_days, week),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.period_30_days, month),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 if (history.isEmpty()) {
                     Text(
                         text = stringResource(R.string.history_empty),
@@ -184,6 +206,65 @@ fun HealthScreen(
             }
         }
 
+        if (heartRateHistory.isNotEmpty()) {
+            item {
+                SectionCard(title = stringResource(R.string.heart_history)) {
+                    heartRateHistory
+                        .groupBy { it.date }
+                        .toSortedMap()
+                        .entries
+                        .toList()
+                        .takeLast(4)
+                        .reversed()
+                        .forEach { (date, samples) ->
+                            val bpms = samples.map { it.bpm }
+                            Text(
+                                text = stringResource(
+                                    R.string.day_summary,
+                                    shortDate(date),
+                                    bpms.max(),
+                                    bpms.average().toInt(),
+                                    bpms.min(),
+                                ),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = stringResource(R.string.sleep_history)) {
+                val last = sleepHistory.lastOrNull()
+                if (last == null) {
+                    Text(
+                        text = stringResource(R.string.no_history_yet),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    val total = last.lightMinutes + last.deepMinutes + last.awakeMinutes
+                    Text(
+                        text = shortDate(last.date),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(R.string.sleep_total) + ": " + minutesLabel(total),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.sleep_deep) + ": " + minutesLabel(last.deepMinutes) + " · " +
+                            stringResource(R.string.sleep_light) + ": " + minutesLabel(last.lightMinutes) + " · " +
+                            stringResource(R.string.sleep_awake) + ": " + minutesLabel(last.awakeMinutes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SectionCard(modifier = Modifier.weight(1f), content = {
@@ -192,11 +273,12 @@ fun HealthScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
+                    val spo2Value = spo2 ?: spo2History.lastOrNull()?.percent
                     Text(
-                        text = spo2?.let { stringResource(R.string.spo2_result, it) } ?: "—",
+                        text = spo2Value?.let { stringResource(R.string.spo2_result, it) } ?: "—",
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (spo2 != null) MaterialTheme.colorScheme.primary
+                        color = if (spo2Value != null) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (spo2Active) {
@@ -215,14 +297,15 @@ fun HealthScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
+                    val bpValue = bloodPressure ?: bloodPressureHistory.lastOrNull()?.let { it.systolic to it.diastolic }
                     Text(
-                        text = bloodPressure?.let { (s, d) -> "$s/$d" } ?: "—",
+                        text = bpValue?.let { (s, d) -> "$s/$d" } ?: "—",
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (bloodPressure != null) MaterialTheme.colorScheme.primary
+                        color = if (bpValue != null) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (bloodPressure != null) {
+                    if (bpValue != null) {
                         Text(
                             text = stringResource(R.string.mmhg_short),
                             style = MaterialTheme.typography.labelSmall,
@@ -243,6 +326,41 @@ fun HealthScreen(
                         }
                     }
                 })
+            }
+        }
+
+        if (bloodPressureHistory.isNotEmpty()) {
+            item {
+                SectionCard(title = stringResource(R.string.pressure_history)) {
+                    bloodPressureHistory.takeLast(6).reversed().forEach { entry ->
+                        Text(
+                            text = stringResource(
+                                R.string.bp_day_summary,
+                                shortDate(entry.date) + " " + "%02d:%02d".format(entry.timeSeconds / 3600, (entry.timeSeconds / 60) % 60),
+                                entry.systolic,
+                                entry.diastolic,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (spo2History.isNotEmpty()) {
+            item {
+                SectionCard(title = stringResource(R.string.spo2_history)) {
+                    spo2History.takeLast(6).reversed().forEach { entry ->
+                        Text(
+                            text = stringResource(
+                                R.string.spo2_day_summary,
+                                shortDate(entry.date) + " " + "%02d:%02d".format(entry.timeSeconds / 3600, (entry.timeSeconds / 60) % 60),
+                                entry.percent,
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
             }
         }
 
@@ -497,3 +615,10 @@ private fun HistoryRow(day: ActivityHistoryEntry, maxSteps: Int, isToday: Boolea
         )
     }
 }
+
+private fun shortDate(date: String): String =
+    date.split("-").let { parts ->
+        if (parts.size == 3) "${parts[2]}.${parts[1]}" else date
+    }
+
+private fun minutesLabel(minutes: Int): String = "${minutes / 60}h ${minutes % 60}m"

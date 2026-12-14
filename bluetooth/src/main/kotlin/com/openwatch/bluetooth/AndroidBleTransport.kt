@@ -63,6 +63,8 @@ class AndroidBleTransport(
         val NUS_TX: UUID = UUID.fromString("6e400003-b5a3-f393-e0a9-e50e24dcca9f")
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
         val OTA_SERVICE: UUID = UUID.fromString("0000ff00-0000-1000-8000-00805f9b34fb")
+        val OTA_NOTIFY: UUID = UUID.fromString("0000ff01-0000-1000-8000-00805f9b34fb")
+        val OTA_WRITE: UUID = UUID.fromString("0000ff02-0000-1000-8000-00805f9b34fb")
 
         val BATTERY_SERVICE: UUID = UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb")
         val BATTERY_LEVEL: UUID = UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb")
@@ -90,11 +92,17 @@ class AndroidBleTransport(
     val events: SharedFlow<TransportEvent> = eventFlow.asSharedFlow()
 
     private val writeMutex = Mutex()
+    private val otaWriteMutex = Mutex()
     private val readWaiters = mutableMapOf<UUID, CompletableDeferred<ByteArray?>>()
+    private val otaIncomingFlow = MutableSharedFlow<ByteArray>(extraBufferCapacity = 256)
+    val otaIncoming: SharedFlow<ByteArray> = otaIncomingFlow.asSharedFlow()
 
     @Volatile private var gatt: BluetoothGatt? = null
     @Volatile private var rxCharacteristic: BluetoothGattCharacteristic? = null
     @Volatile private var txCharacteristic: BluetoothGattCharacteristic? = null
+    @Volatile private var otaNotifyCharacteristic: BluetoothGattCharacteristic? = null
+    @Volatile private var otaWriteCharacteristic: BluetoothGattCharacteristic? = null
+    @Volatile private var mtuWaiter: CompletableDeferred<Int>? = null
     @Volatile private var ready: CompletableDeferred<Unit>? = null
     @Volatile private var descriptorWrite: CompletableDeferred<Unit>? = null
     @Volatile private var writeWaiter: CompletableDeferred<Unit>? = null
@@ -194,6 +202,74 @@ class AndroidBleTransport(
         throw IOException("writeCharacteristic rejected after retries", lastError)
     }
 
+    fun currentMtu(): Int = mtu
+
+    @SuppressLint("MissingPermission")
+    suspend fun requestMtuSync(requested: Int): Int {
+        val currentGatt = gatt ?: return mtu
+        val waiter = CompletableDeferred<Int>()
+        mtuWaiter = waiter
+        return try {
+            if (!currentGatt.requestMtu(requested)) return mtu
+            withTimeoutOrNull(2_500) { waiter.await() } ?: mtu
+        } catch (error: Exception) {
+            mtu
+        } finally {
+            if (mtuWaiter === waiter) mtuWaiter = null
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    suspend fun setNotifyEnabled(uuid: UUID, enabled: Boolean): Boolean {
+        val currentGatt = gatt ?: return false
+        val characteristic = currentGatt.services.asSequence()
+            .flatMap { it.characteristics.asSequence() }
+            .firstOrNull { it.uuid == uuid } ?: return false
+        val configured = currentGatt.setCharacteristicNotification(characteristic, enabled)
+        if (!configured) return false
+        val descriptor = characteristic.getDescriptor(CCCD) ?: return true
+        val waiter = CompletableDeferred<Unit>()
+        descriptorWrite = waiter
+        descriptor.value = if (enabled) {
+            BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+        } else {
+            BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE
+        }
+        val accepted = runCatching {
+            @Suppress("DEPRECATION")
+            currentGatt.writeDescriptor(descriptor)
+        }.getOrDefault(false)
+        if (!accepted) return false
+        val waited = withTimeoutOrNull(2_500) { waiter.await() } != null
+        if (descriptorWrite === waiter) descriptorWrite = null
+        return waited
+    }
+
+    @SuppressLint("MissingPermission")
+    suspend fun writeOta(bytes: ByteArray): Boolean = otaWriteMutex.withLock {
+        val currentGatt = gatt ?: return@withLock false
+        val characteristic = otaWriteCharacteristic ?: return@withLock false
+        log(LogEntry.Direction.TX, "ota write", Hry.hex(bytes))
+        val accepted = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                currentGatt.writeCharacteristic(
+                    characteristic,
+                    bytes,
+                    BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE,
+                ) == BluetoothStatusCodes.SUCCESS
+            } else {
+                @Suppress("DEPRECATION")
+                run {
+                    characteristic.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                    characteristic.value = bytes
+                    currentGatt.writeCharacteristic(characteristic)
+                }
+            }
+        }.getOrDefault(false)
+        if (accepted) delay(10)
+        accepted
+    }
+
     @SuppressLint("MissingPermission")
     private fun handleServicesDiscovered(gatt: BluetoothGatt, status: Int) {
         if (status != BluetoothGatt.GATT_SUCCESS) {
@@ -208,7 +284,10 @@ class AndroidBleTransport(
         val (rx, tx) = resolved
         rxCharacteristic = rx
         txCharacteristic = tx
-        log(LogEntry.Direction.SYSTEM, "channel", "rx=${rx.uuid} tx=${tx.uuid}")
+        val otaService = gatt.services.firstOrNull { it.uuid == OTA_SERVICE }
+        otaNotifyCharacteristic = otaService?.getCharacteristic(OTA_NOTIFY)
+        otaWriteCharacteristic = otaService?.getCharacteristic(OTA_WRITE)
+        log(LogEntry.Direction.SYSTEM, "channel", "rx=${rx.uuid} tx=${tx.uuid} ota=${otaWriteCharacteristic != null}")
 
         val inventory = gatt.services.map { service ->
             GattServiceInfo(
@@ -333,10 +412,15 @@ class AndroidBleTransport(
         }
     }
 
-    private fun onNotification(value: ByteArray) {
+    private fun onNotification(characteristicUuid: UUID, value: ByteArray) {
         if (value.isEmpty()) return
-        log(LogEntry.Direction.RX, "notify", Hry.hex(value))
-        incomingFlow.tryEmit(value)
+        if (characteristicUuid == OTA_NOTIFY) {
+            log(LogEntry.Direction.RX, "ota notify", Hry.hex(value))
+            otaIncomingFlow.tryEmit(value)
+        } else {
+            log(LogEntry.Direction.RX, "notify", Hry.hex(value))
+            incomingFlow.tryEmit(value)
+        }
     }
 
     private fun terminate(gatt: BluetoothGatt, reason: String) {
@@ -344,6 +428,8 @@ class AndroidBleTransport(
         this.gatt = null
         rxCharacteristic = null
         txCharacteristic = null
+        otaNotifyCharacteristic = null
+        otaWriteCharacteristic = null
         runCatching { gatt.disconnect() }
         runCatching { gatt.close() }
         log(LogEntry.Direction.SYSTEM, "terminate", reason)
@@ -358,6 +444,8 @@ class AndroidBleTransport(
         gatt = null
         rxCharacteristic = null
         txCharacteristic = null
+        otaNotifyCharacteristic = null
+        otaWriteCharacteristic = null
         if (current != null) {
             if (terminated.compareAndSet(false, true)) {
                 runCatching { current.disconnect() }
@@ -392,6 +480,9 @@ class AndroidBleTransport(
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 mtu = newMtu
                 eventFlow.tryEmit(TransportEvent.Mtu(newMtu))
+                mtuWaiter?.complete(newMtu)
+            } else {
+                mtuWaiter?.complete(mtu)
             }
             log(LogEntry.Direction.SYSTEM, "mtu", "$newMtu status=$status")
         }
@@ -425,7 +516,9 @@ class AndroidBleTransport(
         @Deprecated("Deprecated in Java")
         @Suppress("DEPRECATION")
         override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
-            if (Build.VERSION.SDK_INT < 33) onNotification(characteristic.value ?: ByteArray(0))
+            if (Build.VERSION.SDK_INT < 33) {
+                onNotification(characteristic.uuid, characteristic.value ?: ByteArray(0))
+            }
         }
 
         override fun onCharacteristicChanged(
@@ -433,7 +526,7 @@ class AndroidBleTransport(
             characteristic: BluetoothGattCharacteristic,
             value: ByteArray,
         ) {
-            onNotification(value)
+            onNotification(characteristic.uuid, value)
         }
 
         @Deprecated("Deprecated in Java")

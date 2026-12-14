@@ -147,6 +147,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
         "notifications" -> stringResource(R.string.title_notifications)
         "health" -> stringResource(R.string.title_health)
         "settings" -> stringResource(R.string.title_settings)
+        "contacts" -> stringResource(R.string.title_contacts)
         "diagnostics" -> stringResource(R.string.diagnostics)
         else -> stringResource(R.string.title_home)
     }
@@ -230,7 +231,11 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     state = state,
                     battery = battery,
                     info = info,
+                    faces = faces,
+                    onSelectFace = viewModel::selectFace,
                     onFind = viewModel::findWatch,
+                    onOpenCamera = viewModel::openCamera,
+                    onOpenContacts = { navController.navigate("contacts") },
                     onReconnect = { requireBle { viewModel.reconnect() } },
                     onDisconnect = viewModel::disconnect,
                     onOpenBluetoothSettings = {
@@ -264,12 +269,26 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     activity = snapshot.activity,
                     activityUpdatedAt = snapshot.activityUpdatedAt,
                     activityHistory = settings.activityHistory,
+                    heartRateHistory = settings.heartRateHistory,
+                    bloodPressureHistory = settings.bloodPressureHistory,
+                    spo2History = settings.spo2History,
+                    sleepHistory = settings.sleepHistory,
                     onStartHeart = viewModel::startHeartRate,
                     onStopHeart = viewModel::stopHeartRate,
                     onStartSpo2 = viewModel::startSpo2,
                     onStopSpo2 = viewModel::stopSpo2,
                     onStartBloodPressure = viewModel::startBloodPressure,
                     onStopBloodPressure = viewModel::stopBloodPressure,
+                )
+            }
+            composable("contacts") {
+                ContactsScreen(
+                    contacts = settings.contacts,
+                    connected = connected,
+                    onAdd = viewModel::addContact,
+                    onDelete = viewModel::deleteContact,
+                    onSync = viewModel::syncContacts,
+                    onSos = viewModel::setSos,
                 )
             }
             composable("settings") {
@@ -283,8 +302,16 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     on24Hour = viewModel::apply24Hour,
                     onUnits = viewModel::applyUnits,
                     onStepGoal = viewModel::applyStepGoal,
-                    onWaterEnabled = viewModel::setWaterEnabled,
-                    onSedentaryEnabled = viewModel::setSedentaryEnabled,
+                    onWaterSchedule = viewModel::setWaterSchedule,
+                    onSedentarySchedule = viewModel::setSedentarySchedule,
+                    onRaiseWake = viewModel::setRaiseWake,
+                    onSleepMonitoring = viewModel::setSleepMonitoring,
+                    onDnd = viewModel::setDnd,
+                    onAutoHeart = viewModel::setAutoHeart,
+                    onVibration = viewModel::setVibration,
+                    onWearingLeft = viewModel::setWearingLeft,
+                    onPowerSave = viewModel::setPowerSave,
+                    onProfile = viewModel::applyProfile,
                     weatherStatus = weatherStatus,
                     onSyncWeather = viewModel::syncWeather,
                     onDisconnect = viewModel::disconnect,

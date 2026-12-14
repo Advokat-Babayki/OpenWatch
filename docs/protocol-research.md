@@ -528,3 +528,24 @@ color=65535, aboveTime=4, belowTime=1, backgroundUpdate=2.
   данные `05/02` ACK-подтверждаются.
 - Побочный эффект: `HrySession` теперь ждёт DF до таймаута, поэтому ACK-only запросы
   занимают до 2.5–4 с; полный sweep — около 70 с.
+
+## 16. Stage 6: сверка с HryFine 3.8.26 (2026-12-15)
+
+- HryFine использует байт версии `0x10` (из `2A27 = 10000`); часы принимают и `0x01`.
+- `2A28` при чтении HryFine приходит как 26 байт с нулями в конце; Android-стек OpenWatch
+  иногда возвращает повтор первых 4 байт. Для инвертированных флагов хвост считается нулями.
+- Подтверждённые команды настроек:
+  - `02/04` профиль: `[sex<<7|age, height>>1, ((height&1)<<7)|(weight>>3), (weight&7)<<5]`;
+  - `02/06` рука: `1` левая, `2` правая;
+  - `02/08` вибрация: `1/0`;
+  - `02/09` подъём, `02/0F` сон, `02/14` DND: `[switch, start u16 BE minutes, end u16 BE minutes]`;
+  - `02/16` авто-пульс: `[switch, sleepHeart, cycle u16 BE, start u16, end u16]`;
+  - `02/1F` SOS: `[len name][name][len number][number]`;
+  - `02/23` прогноз 7 дней: `[count] + count × [year-2000 u16 BE, month, day, code, min, max]`;
+  - `02/24` ник: `[len][UTF-8]`.
+- `09/00` tag 8: `[switch, sleepHeart, cycle u16, start u16, end u16]`.
+- `05/04`: запись 8 байт `[time u32][type][2 байта][bpm]`; `05/05`: `[date u16][0][count][count × 8 байт]`;
+  `05/0E`: `[date u16][time u32][...][percent at 11]`; `05/09`: `[date u16][start, light, deep, end, awake u16]`.
+- OTA-файлы (`FF00/FF01/FF02`): кадр `D5 main second stage 00 00 len_hi len_lo payload checksum`,
+  данные `D6 + chunk`, CRC-8 полином `0x31`, ответы `0x81` (параметры MTU/интервал/группа/таймаут),
+  `0x82` (группа), `0x83` (файл). Формат контактов: `MD5(body)` + `[count,0,0,0, ...]` + UTF-8 `name+number`.

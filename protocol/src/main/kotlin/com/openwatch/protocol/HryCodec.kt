@@ -13,18 +13,32 @@ object Hry {
     const val CMD_FACE = 0x0F
     const val CMD_FEATURES = 0x19
     const val CMD_INFO = 0xF3
+    const val CMD_FUNCTION = 0x1A
 
     const val KEY_TIME = 0x01
     const val KEY_ALARM = 0x02
+    const val KEY_PROFILE = 0x04
+    const val KEY_WEARING = 0x06
+    const val KEY_VIBRATION = 0x08
+    const val KEY_RAISE_WAKE = 0x09
     const val KEY_FIND_WATCH = 0x0B
+    const val KEY_CAMERA = 0x0C
     const val KEY_HEART_RATE = 0x0D
+    const val KEY_SLEEP_MONITOR = 0x0F
     const val KEY_CALL = 0x11
     const val KEY_NOTIFICATION = 0x12
+    const val KEY_DND = 0x14
+    const val KEY_AUTO_HEART = 0x16
     const val KEY_HOUR_FORMAT = 0x1A
     const val KEY_WEATHER = 0x1D
+    const val KEY_SOS = 0x1F
     const val KEY_LANGUAGE = 0x15
     const val KEY_WATER = 0x21
+    const val KEY_WEATHER_7 = 0x23
+    const val KEY_USER_NAME = 0x24
     const val KEY_STEP_GOAL = 0x03
+    const val KEY_POWER_SAVE_QUERY = 0x07
+    const val KEY_POWER_SAVE_SET = 0x09
     /** HryFine KEY_SETTING_SEDENTARY_REMIND = 5 (decimal). */
     const val KEY_SEDENTARY = 0x05
     /** Read-only sedentary query, HryFine command 20 (0x14). */
@@ -153,6 +167,7 @@ object HryCodec {
         0x20 to 0x00 -> setOf(0x20)
         0x12 to 0x00 -> setOf(0x12, 0x00)
         0x14 to 0x00 -> setOf(0x14, 0x00)
+        0x1A to 0x07 -> setOf(0x08, 0x09, 0x07)
         else -> setOf(key)
     }
 

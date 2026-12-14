@@ -1,8 +1,11 @@
 package com.openwatch.app.ui
 
+import android.app.TimePickerDialog
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +25,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -33,23 +37,28 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.openwatch.app.AppSettings
 import com.openwatch.app.R
+import com.openwatch.app.UserProfile
 import com.openwatch.app.WeatherStatus
 import com.openwatch.core.WatchLanguages
 import com.openwatch.core.WatchSnapshot
+import com.openwatch.core.WindowSetting
 import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -61,8 +70,16 @@ fun SettingsScreen(
     on24Hour: (Boolean) -> Unit,
     onUnits: (Boolean) -> Unit,
     onStepGoal: (Int) -> Unit,
-    onWaterEnabled: (Boolean) -> Unit,
-    onSedentaryEnabled: (Boolean) -> Unit,
+    onWaterSchedule: (Boolean, Int, Int, Int, Int, Boolean) -> Unit,
+    onSedentarySchedule: (Boolean, Int, Int, Int, Int, Int, Boolean) -> Unit,
+    onRaiseWake: (Boolean, Int, Int) -> Unit,
+    onSleepMonitoring: (Boolean, Int, Int) -> Unit,
+    onDnd: (Boolean, Int, Int) -> Unit,
+    onAutoHeart: (Boolean, Boolean, Int, Int, Int) -> Unit,
+    onVibration: (Boolean) -> Unit,
+    onWearingLeft: (Boolean) -> Unit,
+    onPowerSave: (Boolean) -> Unit,
+    onProfile: (String, Int, Int, Int, Int) -> Unit,
     weatherStatus: WeatherStatus,
     onSyncWeather: (String) -> Unit,
     onDisconnect: () -> Unit,
@@ -70,6 +87,18 @@ fun SettingsScreen(
     var languageDialog by remember { mutableStateOf(false) }
     var goalText by remember(settings.stepGoal) { mutableStateOf(settings.stepGoal.toString()) }
     var cityText by remember(settings.weatherCity) { mutableStateOf(settings.weatherCity) }
+    var waterDialog by remember { mutableStateOf(false) }
+    var sedentaryDialog by remember { mutableStateOf(false) }
+    var windowDialog by remember { mutableStateOf<String?>(null) }
+    var autoHeartDialog by remember { mutableStateOf(false) }
+
+    val watchSettings = snapshot.settings
+    val water = snapshot.water
+    val sedentary = snapshot.sedentary ?: watchSettings?.sedentary
+    val sleep = watchSettings?.sleep
+    val raiseWake = watchSettings?.raiseWake
+    val dnd = watchSettings?.dnd
+    val autoHeart = watchSettings?.autoHeart
 
     LaunchedEffect(cityText) {
         val city = cityText.trim()
@@ -183,46 +212,209 @@ fun SettingsScreen(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clickable { waterDialog = true }
+                            .padding(vertical = 4.dp),
+                    ) {
                         Text(
                             text = stringResource(R.string.snapshot_water),
                             style = MaterialTheme.typography.bodyLarge,
                         )
-                        val water = snapshot.water
                         Text(
                             text = if (water == null) "—"
-                            else "${water.intervalMinutes} ${stringResource(R.string.minutes_short)} · ${water.startHour}:00–${water.endHour}:00",
+                            else stringResource(
+                                R.string.hours_range,
+                                water.startHour,
+                                water.endHour,
+                            ) + " · " + stringResource(R.string.interval_minutes, water.intervalMinutes),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Switch(
-                        checked = snapshot.water?.enabled == true,
-                        onCheckedChange = onWaterEnabled,
-                        enabled = connected && snapshot.water != null,
+                        checked = water?.enabled == true,
+                        onCheckedChange = { enabled ->
+                            water?.let {
+                                onWaterSchedule(
+                                    enabled,
+                                    it.startHour,
+                                    it.endHour,
+                                    it.intervalMinutes.coerceAtLeast(15),
+                                    it.repeatMask,
+                                    it.lunchBreakRaw == 1,
+                                )
+                            }
+                        },
+                        enabled = connected && water != null,
                     )
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .clickable { sedentaryDialog = true }
+                            .padding(vertical = 4.dp),
+                    ) {
                         Text(
                             text = stringResource(R.string.sedentary_reminder),
                             style = MaterialTheme.typography.bodyLarge,
                         )
-                        val sedentary = snapshot.sedentary ?: snapshot.settings?.sedentary
                         Text(
                             text = if (sedentary == null) "—"
-                            else "${sedentary.intervalMinutes} ${stringResource(R.string.minutes_short)} · ${sedentary.startHour}:00–${sedentary.endHour}:00",
+                            else stringResource(
+                                R.string.hours_range,
+                                sedentary.startHour,
+                                sedentary.endHour,
+                            ) + " · " + stringResource(R.string.interval_minutes, sedentary.intervalMinutes),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Switch(
-                        checked = (snapshot.sedentary ?: snapshot.settings?.sedentary)?.enabled == true,
-                        onCheckedChange = onSedentaryEnabled,
+                        checked = sedentary?.enabled == true,
+                        onCheckedChange = { enabled ->
+                            sedentary?.let {
+                                onSedentarySchedule(
+                                    enabled,
+                                    it.startHour,
+                                    it.endHour,
+                                    it.intervalMinutes.coerceIn(30, 120),
+                                    it.threshold,
+                                    it.repeatMask,
+                                    it.lunchBreakRaw == 1,
+                                )
+                            }
+                        },
                         enabled = connected,
                     )
                 }
+            }
+        }
+
+        item {
+            SectionCard(title = stringResource(R.string.extra_settings)) {
+                WindowSettingRow(
+                    label = stringResource(R.string.sleep_monitoring),
+                    setting = sleep,
+                    enabled = connected,
+                    onToggle = { on ->
+                        val s = sleep
+                        onSleepMonitoring(on, s?.startMinutes ?: 1320, s?.endMinutes ?: 480)
+                    },
+                    onClick = { windowDialog = "sleep" },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                WindowSettingRow(
+                    label = stringResource(R.string.raise_to_wake),
+                    setting = raiseWake,
+                    enabled = connected,
+                    onToggle = { on ->
+                        val s = raiseWake
+                        onRaiseWake(on, s?.startMinutes ?: 480, s?.endMinutes ?: 1320)
+                    },
+                    onClick = { windowDialog = "raise" },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                WindowSettingRow(
+                    label = stringResource(R.string.dnd),
+                    setting = dnd,
+                    enabled = connected,
+                    onToggle = { on ->
+                        val s = dnd
+                        onDnd(on, s?.startMinutes ?: 1320, s?.endMinutes ?: 480)
+                    },
+                    onClick = { windowDialog = "dnd" },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { autoHeartDialog = true }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.auto_heart),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Text(
+                            text = if (autoHeart == null) "—" else {
+                                val cycle = autoHeart.cycleMinutes ?: 60
+                                stringResource(R.string.interval_minutes, cycle) + " · " +
+                                    stringResource(
+                                        R.string.hours_range,
+                                        autoHeart.startMinutes / 60,
+                                        autoHeart.endMinutes / 60,
+                                    )
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = autoHeart?.enabled == true,
+                        onCheckedChange = { on ->
+                            val s = autoHeart
+                            onAutoHeart(
+                                on,
+                                (s?.heartSleepRaw ?: 0) == 1,
+                                s?.cycleMinutes ?: 60,
+                                s?.startMinutes ?: 480,
+                                s?.endMinutes ?: 1320,
+                            )
+                        },
+                        enabled = connected,
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.vibration),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = watchSettings?.vibration ?: true,
+                        onCheckedChange = onVibration,
+                        enabled = connected,
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.wearing_left),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = watchSettings?.wearOnLeft ?: true,
+                        onCheckedChange = onWearingLeft,
+                        enabled = connected,
+                    )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.power_save),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = settings.powerSaveEnabled,
+                        onCheckedChange = onPowerSave,
+                        enabled = connected,
+                    )
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = stringResource(R.string.profile)) {
+                ProfileEditor(profile = settings.profile, enabled = connected, onSave = onProfile)
             }
         }
 
@@ -321,5 +513,418 @@ fun SettingsScreen(
                 }
             },
         )
+    }
+
+    if (waterDialog) {
+        ReminderDialog(
+            title = stringResource(R.string.snapshot_water),
+            enabled = water?.enabled == true,
+            startHour = water?.startHour ?: 8,
+            endHour = water?.endHour ?: 22,
+            intervalMinutes = water?.intervalMinutes ?: 60,
+            intervalOptions = (1..12).map { it * 15 },
+            daysMask = water?.repeatMask ?: 0x7F,
+            lunchBreak = water?.lunchBreakRaw == 1,
+            onDismiss = { waterDialog = false },
+            onSave = { on, start, end, interval, mask, lunch ->
+                waterDialog = false
+                onWaterSchedule(on, start, end, interval, mask, lunch)
+            },
+        )
+    }
+
+    if (sedentaryDialog) {
+        ReminderDialog(
+            title = stringResource(R.string.sedentary_reminder),
+            enabled = sedentary?.enabled == true,
+            startHour = sedentary?.startHour ?: 8,
+            endHour = sedentary?.endHour ?: 22,
+            intervalMinutes = sedentary?.intervalMinutes ?: 45,
+            intervalOptions = listOf(30, 45, 60, 75, 90, 105, 120),
+            daysMask = sedentary?.repeatMask ?: 0x7F,
+            lunchBreak = sedentary?.lunchBreakRaw == 1,
+            onDismiss = { sedentaryDialog = false },
+            onSave = { on, start, end, interval, mask, lunch ->
+                sedentaryDialog = false
+                onSedentarySchedule(on, start, end, interval, sedentary?.threshold ?: 15, mask, lunch)
+            },
+        )
+    }
+
+    if (windowDialog != null) {
+        val key = windowDialog
+        val title = when (key) {
+            "sleep" -> stringResource(R.string.sleep_monitoring)
+            "raise" -> stringResource(R.string.raise_to_wake)
+            else -> stringResource(R.string.dnd)
+        }
+        val initial = when (key) {
+            "sleep" -> sleep
+            "raise" -> raiseWake
+            else -> dnd
+        }
+        val defaultStart = if (key == "raise") 480 else 1320
+        val defaultEnd = if (key == "raise") 1320 else 480
+        WindowDialog(
+            title = title,
+            setting = initial,
+            defaultStart = defaultStart,
+            defaultEnd = defaultEnd,
+            onDismiss = { windowDialog = null },
+            onSave = { enabled, start, end ->
+                windowDialog = null
+                when (key) {
+                    "sleep" -> onSleepMonitoring(enabled, start, end)
+                    "raise" -> onRaiseWake(enabled, start, end)
+                    else -> onDnd(enabled, start, end)
+                }
+            },
+        )
+    }
+
+    if (autoHeartDialog) {
+        AutoHeartDialog(
+            setting = autoHeart,
+            onDismiss = { autoHeartDialog = false },
+            onSave = { enabled, sleepHeart, cycle, start, end ->
+                autoHeartDialog = false
+                onAutoHeart(enabled, sleepHeart, cycle, start, end)
+            },
+        )
+    }
+}
+
+@Composable
+private fun WindowSettingRow(
+    label: String,
+    setting: WindowSetting?,
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(text = label, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = if (setting == null) "—" else stringResource(
+                    R.string.hours_range,
+                    setting.startMinutes / 60,
+                    setting.endMinutes / 60,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Switch(checked = setting?.enabled == true, onCheckedChange = onToggle, enabled = enabled)
+    }
+}
+
+@Composable
+private fun WindowDialog(
+    title: String,
+    setting: WindowSetting?,
+    defaultStart: Int,
+    defaultEnd: Int,
+    onDismiss: () -> Unit,
+    onSave: (Boolean, Int, Int) -> Unit,
+) {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(setting?.enabled ?: false) }
+    var start by remember { mutableIntStateOf(setting?.startMinutes ?: defaultStart) }
+    var end by remember { mutableIntStateOf(setting?.endMinutes ?: defaultEnd) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.snapshot_enabled), modifier = Modifier.weight(1f))
+                    Switch(checked = enabled, onCheckedChange = { enabled = it })
+                }
+                TimeButton(start) { start = it }
+                TimeButton(end) { end = it }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(enabled, start, end) }) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun TimeButton(minutes: Int, onChange: (Int) -> Unit) {
+    val context = LocalContext.current
+    OutlinedButton(
+        onClick = {
+            TimePickerDialog(
+                context,
+                { _, h, m -> onChange(h * 60 + m) },
+                minutes / 60,
+                minutes % 60,
+                true,
+            ).show()
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text("%02d:%02d".format(minutes / 60, minutes % 60))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AutoHeartDialog(
+    setting: WindowSetting?,
+    onDismiss: () -> Unit,
+    onSave: (Boolean, Boolean, Int, Int, Int) -> Unit,
+) {
+    var enabled by remember { mutableStateOf(setting?.enabled ?: false) }
+    var sleepHeart by remember { mutableStateOf((setting?.heartSleepRaw ?: 0) == 1) }
+    var cycle by remember { mutableIntStateOf(setting?.cycleMinutes ?: 60) }
+    var start by remember { mutableIntStateOf(setting?.startMinutes ?: 480) }
+    var end by remember { mutableIntStateOf(setting?.endMinutes ?: 1320) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.auto_heart)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.snapshot_enabled), modifier = Modifier.weight(1f))
+                    Switch(checked = enabled, onCheckedChange = { enabled = it })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.auto_heart_sleep), modifier = Modifier.weight(1f))
+                    Switch(checked = sleepHeart, onCheckedChange = { sleepHeart = it })
+                }
+                Text(
+                    text = stringResource(R.string.auto_heart_cycle),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(60, 90, 120).forEach { value ->
+                        FilterChip(
+                            selected = cycle == value,
+                            onClick = { cycle = value },
+                            label = { Text(stringResource(R.string.interval_minutes, value)) },
+                        )
+                    }
+                }
+                TimeButton(start) { start = it }
+                TimeButton(end) { end = it }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(enabled, sleepHeart, cycle, start, end) }) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+        },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReminderDialog(
+    title: String,
+    enabled: Boolean,
+    startHour: Int,
+    endHour: Int,
+    intervalMinutes: Int,
+    intervalOptions: List<Int>,
+    daysMask: Int,
+    lunchBreak: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (Boolean, Int, Int, Int, Int, Boolean) -> Unit,
+) {
+    var on by remember { mutableStateOf(enabled) }
+    var start by remember { mutableIntStateOf(startHour) }
+    var end by remember { mutableIntStateOf(endHour) }
+    var interval by remember { mutableIntStateOf(intervalMinutes) }
+    var mask by remember { mutableIntStateOf(daysMask) }
+    var lunch by remember { mutableStateOf(lunchBreak) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.snapshot_enabled), modifier = Modifier.weight(1f))
+                    Switch(checked = on, onCheckedChange = { on = it })
+                }
+                Text(
+                    text = stringResource(R.string.water_interval),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    intervalOptions.forEach { value ->
+                        FilterChip(
+                            selected = interval == value,
+                            onClick = { interval = value },
+                            label = { Text(stringResource(R.string.interval_minutes, value)) },
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.water_start), style = MaterialTheme.typography.labelSmall)
+                        HourPicker(start) { start = it }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.water_end), style = MaterialTheme.typography.labelSmall)
+                        HourPicker(end) { end = it }
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.water_repeat),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    DAY_BITS.forEach { (bit, label) ->
+                        FilterChip(
+                            selected = (mask and bit) != 0,
+                            onClick = { mask = mask xor bit },
+                            label = { Text(stringResource(label)) },
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.water_lunch), modifier = Modifier.weight(1f))
+                    Switch(checked = lunch, onCheckedChange = { lunch = it })
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(on, start, end, interval, mask, lunch) }) {
+                Text(stringResource(R.string.save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun HourPicker(hour: Int, onChange: (Int) -> Unit) {
+    val context = LocalContext.current
+    OutlinedButton(
+        onClick = {
+            TimePickerDialog(
+                context,
+                { _, h, _ -> onChange(h) },
+                hour,
+                0,
+                true,
+            ).show()
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text("%02d:00".format(hour))
+    }
+}
+
+private val DAY_BITS = listOf(
+    0x01 to R.string.day_mon,
+    0x02 to R.string.day_tue,
+    0x04 to R.string.day_wed,
+    0x08 to R.string.day_thu,
+    0x10 to R.string.day_fri,
+    0x20 to R.string.day_sat,
+    0x40 to R.string.day_sun,
+)
+
+@Composable
+private fun ProfileEditor(
+    profile: UserProfile,
+    enabled: Boolean,
+    onSave: (String, Int, Int, Int, Int) -> Unit,
+) {
+    var name by remember(profile) { mutableStateOf(profile.name) }
+    var sex by remember(profile) { mutableIntStateOf(profile.sex) }
+    var age by remember(profile) { mutableStateOf(profile.age.toString()) }
+    var height by remember(profile) { mutableStateOf(profile.heightCm.toString()) }
+    var weight by remember(profile) { mutableStateOf(profile.weightKg.toString()) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = name,
+            onValueChange = { name = it.take(32) },
+            label = { Text(stringResource(R.string.profile_name)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = sex == 1,
+                onClick = { sex = 1 },
+                label = { Text(stringResource(R.string.male)) },
+            )
+            FilterChip(
+                selected = sex == 0,
+                onClick = { sex = 0 },
+                label = { Text(stringResource(R.string.female)) },
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = age,
+                onValueChange = { age = it.filter(Char::isDigit).take(3) },
+                label = { Text(stringResource(R.string.profile_age)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = height,
+                onValueChange = { height = it.filter(Char::isDigit).take(3) },
+                label = { Text(stringResource(R.string.profile_height)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedTextField(
+                value = weight,
+                onValueChange = { weight = it.filter(Char::isDigit).take(3) },
+                label = { Text(stringResource(R.string.profile_weight)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Button(
+            onClick = {
+                onSave(
+                    name.trim(),
+                    sex,
+                    age.toIntOrNull()?.coerceIn(1, 120) ?: profile.age,
+                    height.toIntOrNull()?.coerceIn(50, 250) ?: profile.heightCm,
+                    weight.toIntOrNull()?.coerceIn(10, 300) ?: profile.weightKg,
+                )
+            },
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(R.string.save))
+        }
     }
 }

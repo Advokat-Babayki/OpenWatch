@@ -1,5 +1,6 @@
 package com.openwatch.app
 
+import com.openwatch.core.DailyWeather
 import com.openwatch.core.WeatherCodes
 import com.openwatch.core.WeatherSpec
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +16,7 @@ import kotlin.math.roundToInt
 data class WeatherFetch(
     val spec: WeatherSpec,
     val resolvedCity: String,
+    val days: List<DailyWeather> = emptyList(),
 )
 
 /**
@@ -43,7 +45,7 @@ class WeatherRepository {
                         "?latitude=$latitude&longitude=$longitude" +
                         "&current=temperature_2m,weather_code,is_day" +
                         "&daily=temperature_2m_min,temperature_2m_max,weather_code" +
-                        "&timezone=auto&forecast_days=1",
+                        "&timezone=auto&forecast_days=7",
                 ),
             )
             val current = forecast.getJSONObject("current")
@@ -76,7 +78,33 @@ class WeatherRepository {
                 currentTemp = currentTemp.coerceIn(-128, 127),
                 city = resolvedCity,
             )
-            WeatherFetch(spec, resolvedCity)
+            val days = mutableListOf<DailyWeather>()
+            val times = daily.optJSONArray("time")
+            val mins = daily.optJSONArray("temperature_2m_min")
+            val maxs = daily.optJSONArray("temperature_2m_max")
+            val codes = daily.optJSONArray("weather_code")
+            if (times != null && mins != null && maxs != null && codes != null) {
+                for (i in 0 until minOf(times.length(), 7, mins.length(), maxs.length(), codes.length())) {
+                    val dayDate = runCatching { LocalDate.parse(times.getString(i)) }.getOrNull()
+                        ?: continue
+                    var lo = mins.getDouble(i).roundToInt()
+                    var hi = maxs.getDouble(i).roundToInt()
+                    if (lo > hi) {
+                        val swap = lo
+                        lo = hi
+                        hi = swap
+                    }
+                    days += DailyWeather(
+                        year = dayDate.year,
+                        month = dayDate.monthValue,
+                        day = dayDate.dayOfMonth,
+                        code = WeatherCodes.watchCode(codes.getInt(i), isDay = true),
+                        minTemp = lo.coerceIn(-128, 127),
+                        maxTemp = hi.coerceIn(-128, 127),
+                    )
+                }
+            }
+            WeatherFetch(spec, resolvedCity, days)
         }
     }
 

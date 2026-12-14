@@ -1,5 +1,6 @@
 package com.openwatch.protocol
 
+import com.openwatch.core.DailyWeather
 import com.openwatch.core.WeatherSpec
 import java.time.LocalDateTime
 
@@ -91,19 +92,137 @@ object HryCommands {
     fun setHeartRate(enabled: Boolean): HryFrame =
         HryFrame(Hry.CMD_SETTINGS, Hry.KEY_HEART_RATE, byteArrayOf(if (enabled) 1 else 0))
 
+    fun setCameraMode(enabled: Boolean): HryFrame =
+        HryFrame(Hry.CMD_SETTINGS, Hry.KEY_CAMERA, byteArrayOf(if (enabled) 1 else 0))
+
+    fun setVibration(enabled: Boolean): HryFrame =
+        HryFrame(Hry.CMD_SETTINGS, Hry.KEY_VIBRATION, byteArrayOf(if (enabled) 1 else 0))
+
+    fun setWearingLeft(left: Boolean): HryFrame =
+        HryFrame(Hry.CMD_SETTINGS, Hry.KEY_WEARING, byteArrayOf(if (left) 1 else 2))
+
+    fun setRaiseWake(enabled: Boolean, startMinutes: Int, endMinutes: Int): HryFrame =
+        windowFrame(Hry.KEY_RAISE_WAKE, enabled, startMinutes, endMinutes)
+
+    fun setSleepMonitoring(enabled: Boolean, startMinutes: Int, endMinutes: Int): HryFrame =
+        windowFrame(Hry.KEY_SLEEP_MONITOR, enabled, startMinutes, endMinutes)
+
+    fun setDnd(enabled: Boolean, startMinutes: Int, endMinutes: Int): HryFrame =
+        windowFrame(Hry.KEY_DND, enabled, startMinutes, endMinutes)
+
+    private fun windowFrame(key: Int, enabled: Boolean, startMinutes: Int, endMinutes: Int): HryFrame {
+        val start = startMinutes.coerceIn(0, 1439)
+        val end = endMinutes.coerceIn(0, 1439)
+        return HryFrame(
+            Hry.CMD_SETTINGS,
+            key,
+            byteArrayOf(
+                if (enabled) 1 else 0,
+                (start shr 8).toByte(),
+                start.toByte(),
+                (end shr 8).toByte(),
+                end.toByte(),
+            ),
+        )
+    }
+
+    fun setAutoHeart(
+        enabled: Boolean,
+        sleepHeart: Boolean,
+        cycleMinutes: Int,
+        startMinutes: Int,
+        endMinutes: Int,
+    ): HryFrame {
+        val cycle = cycleMinutes.coerceIn(1, 0xFFFF)
+        val start = startMinutes.coerceIn(0, 1439)
+        val end = endMinutes.coerceIn(0, 1439)
+        return HryFrame(
+            Hry.CMD_SETTINGS,
+            Hry.KEY_AUTO_HEART,
+            byteArrayOf(
+                if (enabled) 1 else 0,
+                if (sleepHeart) 1 else 0,
+                (cycle shr 8).toByte(),
+                cycle.toByte(),
+                (start shr 8).toByte(),
+                start.toByte(),
+                (end shr 8).toByte(),
+                end.toByte(),
+            ),
+        )
+    }
+
+    fun setProfile(sex: Int, age: Int, heightCm: Int, weightKg: Int): HryFrame {
+        val safeSex = if (sex == 1) 1 else 0
+        val safeAge = age.coerceIn(0, 127)
+        val height = heightCm.coerceIn(0, 255)
+        val weight = weightKg.coerceIn(0, 255)
+        return HryFrame(
+            Hry.CMD_SETTINGS,
+            Hry.KEY_PROFILE,
+            byteArrayOf(
+                ((safeSex shl 7) + safeAge).toByte(),
+                (height shr 1).toByte(),
+                (((height and 1) shl 7) + (weight shr 3)).toByte(),
+                ((weight and 7) shl 5).toByte(),
+            ),
+        )
+    }
+
+    fun setUserName(name: String): HryFrame {
+        val bytes = truncateUtf8(name, 64)
+        val payload = ByteArray(1 + bytes.size)
+        payload[0] = bytes.size.toByte()
+        bytes.copyInto(payload, 1)
+        return HryFrame(Hry.CMD_SETTINGS, Hry.KEY_USER_NAME, payload)
+    }
+
+    fun setSos(name: String, number: String): HryFrame {
+        val nameBytes = truncateUtf8(name, 64)
+        val numberBytes = truncateUtf8(number, 32)
+        val payload = ByteArray(2 + nameBytes.size + numberBytes.size)
+        payload[0] = nameBytes.size.toByte()
+        nameBytes.copyInto(payload, 1)
+        payload[1 + nameBytes.size] = numberBytes.size.toByte()
+        numberBytes.copyInto(payload, 2 + nameBytes.size)
+        return HryFrame(Hry.CMD_SETTINGS, Hry.KEY_SOS, payload)
+    }
+
+    fun setPowerSave(enabled: Boolean): HryFrame =
+        HryFrame(Hry.CMD_FUNCTION, Hry.KEY_POWER_SAVE_SET, byteArrayOf(if (enabled) 1 else 0))
+
+    fun weather7(days: List<DailyWeather>): HryFrame {
+        val list = days.take(7)
+        val payload = ByteArray(1 + list.size * 7)
+        payload[0] = list.size.toByte()
+        list.forEachIndexed { index, day ->
+            val offset = 1 + index * 7
+            val year = (day.year - 2000).coerceIn(0, 0xFFFF)
+            payload[offset] = (year shr 8).toByte()
+            payload[offset + 1] = year.toByte()
+            payload[offset + 2] = day.month.coerceIn(1, 12).toByte()
+            payload[offset + 3] = day.day.coerceIn(1, 31).toByte()
+            payload[offset + 4] = day.code.coerceIn(0, 255).toByte()
+            payload[offset + 5] = day.minTemp.coerceIn(-128, 127).toByte()
+            payload[offset + 6] = day.maxTemp.coerceIn(-128, 127).toByte()
+        }
+        return HryFrame(Hry.CMD_SETTINGS, Hry.KEY_WEATHER_7, payload)
+    }
+
     fun waterReminder(
         startHour: Int,
         endHour: Int,
         intervalMinutes: Int,
         daysMask: Int = EVERYDAY_MASK,
         enabled: Boolean = true,
+        lunchBreak: Boolean = false,
     ): HryFrame {
         val bucket = (intervalMinutes / 15).coerceIn(1, 15)
         return HryFrame(
             Hry.CMD_SETTINGS,
             Hry.KEY_WATER,
             byteArrayOf(
-                0,
+                if (lunchBreak) 1 else 0,
                 if (enabled) 1 else 0,
                 bucket.toByte(),
                 startHour.coerceIn(0, 23).toByte(),
@@ -134,7 +253,9 @@ object HryCommands {
     fun queryDeviceInfo(): HryFrame = HryFrame(Hry.CMD_INFO, 0x00, ByteArray(0))
     fun queryWatchFaces(): HryFrame = HryFrame(Hry.CMD_FACE, 0x01, ByteArray(0))
     fun queryCustomFace(): HryFrame = HryFrame(Hry.CMD_FACE, 0x04, ByteArray(0))
-    fun selectWatchFace(code: ByteArray): HryFrame = HryFrame(Hry.CMD_FACE, 0x03, code)
+    /** HryFine sends face commands with protocol version 0x10 (from 2A27 = 10000). */
+    fun selectWatchFace(code: ByteArray): HryFrame =
+        HryFrame(Hry.CMD_FACE, 0x03, code, version = 0x10)
     fun queryAlarms(): HryFrame = HryFrame(0x08, 0x00, ByteArray(0))
     fun querySettings(): HryFrame = HryFrame(0x09, 0x00, ByteArray(0))
     fun queryTodayActivity(): HryFrame = HryFrame(Hry.CMD_ACTIVITY, 0x0A, ByteArray(0))
@@ -174,14 +295,15 @@ object HryCommands {
         threshold: Int = 0,
         daysMask: Int = EVERYDAY_MASK,
         enabled: Boolean = true,
+        lunchBreak: Boolean = false,
     ): HryFrame {
-        val bucket = ((intervalMinutes - 30) / 15).coerceIn(1, 15)
+        val bucket = ((intervalMinutes - 30) / 15).coerceIn(0, 15)
         val th = threshold.coerceIn(0, 0xFFFF)
         return HryFrame(
             Hry.CMD_SETTINGS,
             Hry.KEY_SEDENTARY,
             byteArrayOf(
-                0,
+                if (lunchBreak) 1 else 0,
                 if (enabled) 1 else 0,
                 (th ushr 8).toByte(),
                 th.toByte(),

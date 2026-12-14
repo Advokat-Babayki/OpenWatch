@@ -2,6 +2,7 @@ package com.openwatch.protocol
 
 import com.openwatch.core.Feature
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -72,7 +73,10 @@ class HryParsersTest {
         assertEquals(22, features.byteCount)
         assertEquals("AA CF E0 81", features.trailingHex)
         assertTrue(Feature.SCREEN_ON_TIME !in features)
-        assertTrue(Feature.SLEEP_UI !in features)
+        // HryFine treats the four bytes beyond the 22-byte block as zero, enabling
+        // the inverted sleep/sedentary/power-save flags shown in its UI.
+        assertTrue(Feature.SLEEP_UI in features)
+        assertTrue(Feature.POWER_SAVE_UI in features)
         assertTrue(Feature.WATCHFACE_SET in features)
     }
 
@@ -436,4 +440,122 @@ class HryParsersTest {
         assertNotNull(next)
         assertEquals(com.openwatch.core.WatchEvent.MediaNext, HryParsers.event(next))
     }
+
+    @Test
+    fun `parses sleep summary and full blood pressure history`() {
+        val sleep = HryParsers.sleepSummary(
+            Hry.parseHex("358F000000960046001E001E"),
+        )
+        assertNotNull(sleep)
+        assertEquals(2026, sleep.year)
+        assertEquals(12, sleep.month)
+        assertEquals(15, sleep.day)
+        assertEquals(150, sleep.lightMinutes)
+        assertEquals(70, sleep.deepMinutes)
+        assertEquals(30, sleep.awakeMinutes)
+
+        val bp = HryParsers.bloodPressureHistory(
+            Hry.parseHex(
+                "358F00040000007700007F490000015100008149000001C90000604D00000CD400006B47",
+            ),
+        )
+        assertNotNull(bp)
+        assertEquals(4, bp.samples.size)
+        assertEquals(127, bp.samples[0].systolic)
+        assertEquals(73, bp.samples[0].diastolic)
+        assertEquals(107, bp.samples.last().systolic)
+        assertEquals(71, bp.samples.last().diastolic)
+    }
+
+    @Test
+    fun `parses auto heart tag and builds new setting commands`() {
+        val settings = HryParsers.settings(
+            Hry.parseHex("0102030405" + "08" + "0101003C01E00528"),
+        )
+        assertNotNull(settings)
+        assertEquals(1, settings.autoHeart?.switchRaw)
+        assertEquals(1, settings.autoHeart?.heartSleepRaw)
+        assertEquals(60, settings.autoHeart?.cycleMinutes)
+        assertEquals(480, settings.autoHeart?.startMinutes)
+        assertEquals(1320, settings.autoHeart?.endMinutes)
+
+        val raise = HryCommands.setRaiseWake(true, 480, 1320)
+        assertEquals(Hry.CMD_SETTINGS, raise.command)
+        assertEquals(Hry.KEY_RAISE_WAKE, raise.key)
+        assertEquals(listOf<Byte>(1, 1, 0xE0.toByte(), 5, 0x28.toByte()), raise.payload.toList())
+
+        val heart = HryCommands.setAutoHeart(true, false, 90, 480, 1320)
+        assertEquals(Hry.KEY_AUTO_HEART, heart.key)
+        assertEquals(8, heart.payload.size)
+        assertEquals(90, ((heart.payload[2].toInt() and 0xFF) shl 8) or (heart.payload[3].toInt() and 0xFF))
+    }
+
+    @Test
+    fun `builds profile username weather7 and sos payloads`() {
+        val profile = HryCommands.setProfile(sex = 1, age = 22, heightCm = 170, weightKg = 65)
+        assertEquals(Hry.KEY_PROFILE, profile.key)
+        assertEquals(listOf<Byte>(0x96.toByte(), 0x55, 0x08, 0x20), profile.payload.toList())
+
+        val name = HryCommands.setUserName("Иван")
+        assertEquals(Hry.KEY_USER_NAME, name.key)
+        assertEquals(name.payload[0].toInt(), name.payload.size - 1)
+
+        val days = listOf(
+            com.openwatch.core.DailyWeather(2026, 12, 15, 3, -6, 1),
+            com.openwatch.core.DailyWeather(2026, 12, 16, 5, -2, 4),
+        )
+        val weather7 = HryCommands.weather7(days)
+        assertEquals(Hry.KEY_WEATHER_7, weather7.key)
+        assertEquals(15, weather7.payload.size)
+        assertEquals(2, weather7.payload[0].toInt())
+        assertEquals(2026 - 2000, ((weather7.payload[1].toInt() and 0xFF) shl 8) or (weather7.payload[2].toInt() and 0xFF))
+
+        val sos = HryCommands.setSos("Мама", "+79990000000")
+        assertEquals(Hry.KEY_SOS, sos.key)
+        assertEquals("Мама", String(sos.payload, 1, sos.payload[0].toInt()))
+    }
+
+    @Test
+    fun `builds HryFine contact file with md5 header`() {
+        val file = HryOta.buildContactsFile(listOf("Мама" to "+79990000000", "Bob" to "123"))
+        assertEquals(16, file.copyOfRange(0, 16).size)
+        assertContentEquals(
+            java.security.MessageDigest.getInstance("MD5").digest(file.copyOfRange(16, file.size)),
+            file.copyOfRange(0, 16),
+        )
+        val body = file.copyOfRange(16, file.size)
+        assertEquals(2, body[0].toInt())
+        assertEquals("Мама".toByteArray().size, body[4].toInt())
+        assertEquals(12, body[5].toInt())
+        assertEquals("Мама+79990000000Bob123", String(body, 10, body.size - 10))
+
+        val clear = HryOta.buildContactsFile(emptyList())
+        assertEquals(17, clear.size)
+        assertEquals(0, clear[16].toInt())
+    }
+
+    @Test
+    fun `builds OTA commands assembles responses and computes crc`() {
+        val start = HryOta.startFile(HryOta.MAIN_CONTACT, 1, 20, 100)
+        assertEquals(0xD5.toByte(), start[0])
+        assertEquals(15, start.size)
+        assertEquals(20, start[9].toInt())
+        assertEquals(100, start[13].toInt() and 0xFF)
+        assertEquals(HryOta.crc8(byteArrayOf(1, 2, 3)), HryOta.crc8(byteArrayOf(1, 2, 3)))
+        val data = HryOta.dataFrame(byteArrayOf(1, 2, 3))
+        assertEquals(listOf<Byte>(0xD6.toByte(), 1, 2, 3), data.toList())
+
+        val response = HryOta.command(4, 1, 0x81, byteArrayOf(0, 20, 0x01, 0x2C, 4, 20))
+        val parsed = OtaResponseAssembler().feed(response).single()
+        assertTrue(parsed is OtaResponse.Start)
+        val params = (parsed as OtaResponse.Start).parameters
+        assertEquals(20, params.deviceMtu)
+        assertEquals(300, params.sendIntervalMs)
+        assertEquals(4, params.groupPackets)
+        assertEquals(100_000, params.timeoutMs)
+
+        val groupOk = HryOta.command(4, 1, 0x82, byteArrayOf(0, 0, 0))
+        assertTrue((OtaResponseAssembler().feed(groupOk).single() as OtaResponse.Group).ok)
+    }
+
 }
