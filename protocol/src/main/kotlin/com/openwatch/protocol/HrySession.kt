@@ -75,19 +75,12 @@ class HrySession(
             val received = withTimeoutOrNull(timeoutMs) { request.result.await() }
             // A device may ACK a query before sending the data frame. Keep waiting for the data;
             // an ACK alone is only a fallback result after the timeout.
-            val outcome = received
+            received
                 ?: if (request.ackReceived.get()) {
                     CommandOutcome.Acked(frame.command, frame.key)
                 } else {
                     CommandOutcome.Timeout
                 }
-            if (outcome is CommandOutcome.Data) {
-                // The vendor app acknowledges received data frames; without this the watch may repeat them.
-                runCatching {
-                    link.write(HryCodec.encodeAck(outcome.command, outcome.key, status = 1, auxiliary = 0))
-                }
-            }
-            outcome
         } catch (error: Exception) {
             CommandOutcome.Failed(error.message ?: error.javaClass.simpleName)
         } finally {
@@ -121,6 +114,12 @@ class HrySession(
             is Incoming.Frame -> {
                 val frame = message.frame
                 frameFlow.tryEmit(frame)
+                // Every data frame from the watch is acknowledged once, including unsolicited events.
+                scope.launch {
+                    runCatching {
+                        link.write(HryCodec.encodeAck(frame.command, frame.key, status = 1, auxiliary = 0))
+                    }
+                }
                 val request = pending.get()
                 if (request != null && frame.command == request.command && frame.key in request.expectedKeys) {
                     request.result.complete(CommandOutcome.Data(frame.command, frame.key, frame.payload))

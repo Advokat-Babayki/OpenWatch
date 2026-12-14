@@ -75,6 +75,18 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
     private val _heartRateBpm = MutableStateFlow<Int?>(null)
     val heartRateBpm: StateFlow<Int?> = _heartRateBpm.asStateFlow()
 
+    private val _spo2 = MutableStateFlow<Int?>(null)
+    val spo2: StateFlow<Int?> = _spo2.asStateFlow()
+
+    private val _spo2Active = MutableStateFlow(false)
+    val spo2Active: StateFlow<Boolean> = _spo2Active.asStateFlow()
+
+    private val _bloodPressure = MutableStateFlow<Pair<Int, Int>?>(null)
+    val bloodPressure: StateFlow<Pair<Int, Int>?> = _bloodPressure.asStateFlow()
+
+    private val _bloodPressureActive = MutableStateFlow(false)
+    val bloodPressureActive: StateFlow<Boolean> = _bloodPressureActive.asStateFlow()
+
     private val _lastActivityRaw = MutableStateFlow<String?>(null)
     val lastActivityRaw: StateFlow<String?> = _lastActivityRaw.asStateFlow()
 
@@ -86,7 +98,10 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
 
     private var scanJob: Job? = null
     private var heartJob: Job? = null
+    private var spo2Job: Job? = null
+    private var bpJob: Job? = null
     private var ringtone: Ringtone? = null
+    private var lastActivityRecord: String? = null
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -98,9 +113,21 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
                     is WatchEvent.HeartRateRaw -> {
                         _lastHeartRateRaw.value = event.hex
                         val parsed = runCatching { HryParsers.heartRate(Hry.parseHex(event.hex)) }.getOrNull()
-                        _heartRateBpm.value = parsed?.samples?.lastOrNull()?.bpm
-                            ?: event.hex.replace(" ", "").chunked(2).lastOrNull()
-                                ?.toIntOrNull(16)?.takeIf { it in 30..220 }
+                        FileLog.append("EVENT heart rate ${parsed?.samples?.lastOrNull()?.bpm} raw=${event.hex.take(120)}")
+                        parsed?.samples?.lastOrNull()?.bpm?.let { bpm ->
+                            _heartRateBpm.value = bpm
+                            viewModelScope.launch { appSettings.recordPulse(bpm) }
+                        }
+                    }
+                    is WatchEvent.Spo2Raw -> {
+                        val parsed = runCatching { HryParsers.spo2(Hry.parseHex(event.hex)) }.getOrNull()
+                        FileLog.append("EVENT spo2 ${parsed?.percent} raw=${event.hex.take(120)}")
+                        parsed?.let { _spo2.value = it.percent }
+                    }
+                    is WatchEvent.BloodPressureRaw -> {
+                        val parsed = runCatching { HryParsers.bloodPressure(Hry.parseHex(event.hex)) }.getOrNull()
+                        FileLog.append("EVENT bp ${parsed?.systolic}/${parsed?.diastolic} raw=${event.hex.take(120)}")
+                        parsed?.let { _bloodPressure.value = it.systolic to it.diastolic }
                     }
                     is WatchEvent.ActivityBlock -> _lastActivityRaw.value = event.hex
                     WatchEvent.FindPhone -> ringPhone()
@@ -133,12 +160,23 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             watch.snapshot.collect { snapshot ->
+                snapshot.activity?.let { day ->
+                    val key = "${day.year}-${day.month}-${day.day}:${day.totalSteps}:${day.totalDistanceMeters}:${day.totalCalories}"
+                    if (key != lastActivityRecord) {
+                        lastActivityRecord = key
+                        appSettings.recordActivity(day)
+                    }
+                }
                 val parsed = snapshot.settings ?: return@collect
                 val current = appSettings.settings.value
                 parsed.stepGoal?.takeIf { it != current.stepGoal }?.let { appSettings.setStepGoal(it) }
                 parsed.languageCode?.takeIf { it != current.languageCode }?.let { appSettings.setLanguage(it) }
                 parsed.hour24?.takeIf { it != current.use24Hour }?.let { appSettings.set24Hour(it) }
+                parsed.metricUnits?.takeIf { it != current.metricUnits }?.let { appSettings.setMetricUnits(it) }
             }
+        }
+        if (watch.state.value.status == ConnectionStatus.READY) {
+            viewModelScope.launch { runCatching { watch.refreshSnapshot() } }
         }
     }
 
@@ -290,6 +328,50 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun startSpo2() {
+        _spo2Active.value = true
+        launchAction(getApplication<Application>().getString(R.string.msg_spo2_started)) {
+            watch.startSpo2(true)
+        }
+        spo2Job?.cancel()
+        spo2Job = viewModelScope.launch {
+            delay(30_000)
+            _spo2Active.value = false
+            runCatching { watch.startSpo2(false) }
+        }
+    }
+
+    fun stopSpo2() {
+        spo2Job?.cancel()
+        spo2Job = null
+        _spo2Active.value = false
+        launchAction(getApplication<Application>().getString(R.string.msg_spo2_stopped)) {
+            watch.startSpo2(false)
+        }
+    }
+
+    fun startBloodPressure() {
+        _bloodPressureActive.value = true
+        launchAction(getApplication<Application>().getString(R.string.msg_bp_started)) {
+            watch.startBloodPressure(true)
+        }
+        bpJob?.cancel()
+        bpJob = viewModelScope.launch {
+            delay(30_000)
+            _bloodPressureActive.value = false
+            runCatching { watch.startBloodPressure(false) }
+        }
+    }
+
+    fun stopBloodPressure() {
+        bpJob?.cancel()
+        bpJob = null
+        _bloodPressureActive.value = false
+        launchAction(getApplication<Application>().getString(R.string.msg_bp_stopped)) {
+            watch.startBloodPressure(false)
+        }
+    }
+
     fun applyLanguage(code: Int) {
         viewModelScope.launch {
             val outcome = runCatching { watch.setLanguage(code) }
@@ -305,6 +387,15 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
                 .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
             if (outcome.isSuccess) appSettings.set24Hour(enabled)
             _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.hour_saved)))
+        }
+    }
+
+    fun applyUnits(metric: Boolean) {
+        viewModelScope.launch {
+            val outcome = runCatching { watch.setUnits(metric) }
+                .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            if (outcome.isSuccess) appSettings.setMetricUnits(metric)
+            _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.units_saved)))
         }
     }
 

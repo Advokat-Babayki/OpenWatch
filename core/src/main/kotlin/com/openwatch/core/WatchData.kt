@@ -15,6 +15,7 @@ data class WatchSettingsInfo(
     val dnd: WindowSetting? = null,
     val sedentary: SedentaryReminderInfo? = null,
     val temperatureUnit: Int? = null,
+    val metricUnits: Boolean? = null,
     val legacyNotificationFlags: List<Int> = emptyList(),
     val extraRecords: Map<Int, String> = emptyMap(),
     val unparsedTailHex: String? = null,
@@ -134,6 +135,25 @@ data class HeartRateHistory(
     val month: Int,
     val day: Int,
     val samples: List<HeartRateSample>,
+)
+
+/** 05/0E SpO2 reading, same header as heart-rate samples. */
+data class SpO2Reading(
+    val rawHex: String,
+    val year: Int,
+    val month: Int,
+    val day: Int,
+    val percent: Int,
+)
+
+/** 05/05 blood-pressure reading: last sample carries systolic and diastolic bytes. */
+data class BloodPressureReading(
+    val rawHex: String,
+    val year: Int,
+    val month: Int,
+    val day: Int,
+    val systolic: Int,
+    val diastolic: Int,
 )
 
 data class NotificationChannelSetting(

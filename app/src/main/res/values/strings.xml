@@ -45,7 +45,7 @@
     <string name="never">Never</string>
     <string name="quick_actions">Quick actions</string>
     <string name="sync_time">Sync time</string>
-    <string name="find_watch_action">Vibrate</string>
+    <string name="find_watch_action">Find watch</string>
     <string name="test_notification">Test notification</string>
     <string name="activity_sync">Sync activity</string>
     <string name="reconnect">Reconnect</string>
@@ -53,7 +53,7 @@
     <string name="no_features">The watch does not report a capability block.</string>
     <string name="no_faces">The watch does not report a watch-face list.</string>
     <string name="feature_count">%1$d of %2$d flags enabled</string>
-    <string name="privacy_note">Health data stays on this phone. Weather uses Open-Meteo and sends only the city name; there is no account, telemetry or advertising.</string>
+    <string name="privacy_note">Health data and settings stay on this phone.</string>
     <string name="not_connected_actions">Connect the watch to use actions.</string>
 
     <string name="device_info">Device information</string>
@@ -81,7 +81,7 @@
     <string name="disconnect">Disconnect</string>
     <string name="connection_section">Connection</string>
     <string name="audio_title">Audio profile</string>
-    <string name="audio_hint">Android may route media or calls to the watch because it is paired as a Bluetooth headset. Turn off “Media audio” (and “Phone audio” if needed) for this watch in the system Bluetooth settings. A third-party app cannot change another device’s audio profiles.</string>
+    <string name="audio_hint">If call or media audio goes to the watch, turn off “Media audio” and “Phone audio” for it in Bluetooth settings.</string>
     <string name="open_bluetooth_settings">Open Bluetooth settings</string>
     <string name="read_device_data">Read device data</string>
     <string name="msg_data_read">Read %1$d of %2$d blocks</string>
@@ -98,7 +98,7 @@
     <string name="test_notification_hint">Send a test message to the watch using the current connection.</string>
     <string name="notification_access_required">Grant notification access first.</string>
 
-    <string name="health_disclaimer">The optical sensors in budget watches are not medical devices. Values are unverified and must not be used for diagnosis.</string>
+    <string name="health_disclaimer">Watch readings are not medical measurements and must not be used for diagnosis.</string>
     <string name="heart_rate">Heart rate</string>
     <string name="heart_rate_hint">Starts the green optical sensor. The response format of this watch is not confirmed yet, so the raw payload is shown.</string>
     <string name="start">Start</string>
@@ -264,4 +264,44 @@
     <string name="grant">Grant</string>
     <string name="msg_alarms_saved">Alarms saved and read back</string>
     <string name="msg_alarms_max">The watch supports at most 5 alarms</string>
+    <string name="alarm_add">Add</string>
+    <string name="alarm_new">New alarm</string>
+    <string name="alarm_edit">Alarm</string>
+    <string name="alarms_loading">Loading…</string>
+    <string name="alarms_empty">No alarms</string>
+    <string name="alarm_days">Days</string>
+    <string name="alarm_no_days">No repeat</string>
+    <string name="alarm_every_day">Every day</string>
+    <string name="alarm_weekdays">Weekdays</string>
+    <string name="alarm_weekends">Weekends</string>
+    <string name="day_mon">Mo</string>
+    <string name="day_tue">Tu</string>
+    <string name="day_wed">We</string>
+    <string name="day_thu">Th</string>
+    <string name="day_fri">Fr</string>
+    <string name="day_sat">Sa</string>
+    <string name="day_sun">Su</string>
+    <string name="delete">Delete</string>
+    <string name="auto_sync_note">Data updates automatically</string>
+    <string name="minutes_short">min</string>
+    <string name="sedentary_reminder">Move reminder</string>
+    <string name="metric_units">Metric units</string>
+    <string name="units_saved">Units updated</string>
+    <string name="heart_measure">Measure pulse</string>
+    <string name="heart_measuring">Measuring…</string>
+    <string name="heart_rate_result">%1$d bpm</string>
+    <string name="pulse_history">Recent measurements</string>
+    <string name="activity_waiting">Data will appear automatically</string>
+    <string name="activity_by_hour">By hour</string>
+    <string name="activity_history">Activity history</string>
+    <string name="history_empty">History will appear after sync</string>
+    <string name="measure_spo2">Measure SpO2</string>
+    <string name="spo2_result">%1$d%%</string>
+    <string name="blood_pressure">Blood pressure</string>
+    <string name="measure_bp">Measure blood pressure</string>
+    <string name="bp_result">%1$d/%2$d mmHg</string>
+    <string name="msg_spo2_started">SpO2 measurement started</string>
+    <string name="msg_spo2_stopped">SpO2 measurement stopped</string>
+    <string name="msg_bp_started">Blood pressure measurement started</string>
+    <string name="msg_bp_stopped">Blood pressure measurement stopped</string>
 </resources>

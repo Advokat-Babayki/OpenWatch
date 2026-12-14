@@ -59,6 +59,7 @@ class WatchConnectionManager(
     private val reconnectPolicy = ReconnectPolicy()
     private var activityRefreshJob: Job? = null
     private var handshakeJob: Job? = null
+    private var autoSyncJob: Job? = null
     private val refreshMutex = Mutex()
 
     private val appContext = context.applicationContext
@@ -122,6 +123,8 @@ class WatchConnectionManager(
                 BluetoothAdapter.STATE_ON -> {
                     if (!userDisconnect && lastAddress != null) {
                         scope.launch { reconnect() }
+                    } else if (_state.value.status == ConnectionStatus.BLUETOOTH_OFF) {
+                        setState(ConnectionStatus.IDLE)
                     }
                 }
             }
@@ -192,16 +195,39 @@ class WatchConnectionManager(
                 when {
                     frame.command == Hry.CMD_ACTIVITY && frame.key == 0x02 -> {
                         HryParsers.activity(frame.payload)?.let { day -> applyActivity(day) }
-                        scope.launch { currentSession.acknowledge(frame.command, frame.key) }
-                    }
-                    frame.command == Hry.CMD_ACTIVITY && frame.key == 0x08 -> {
-                        scope.launch { currentSession.acknowledge(frame.command, frame.key) }
                     }
                     frame.command == Hry.CMD_FACE && frame.key == 0x09 -> {
                         val codeBytes = if (_features.value?.contains(Feature.CODE_8BYTES) == true) 8 else 2
                         HryParsers.watchFaces(frame.payload, codeBytes)?.let { parsed ->
                             _faces.value = parsed
                             _snapshot.update { it.copy(faces = parsed, updatedAt = System.currentTimeMillis()) }
+                        }
+                    }
+                    frame.command == 0x08 && frame.key == 0x10 -> {
+                        _snapshot.update {
+                            it.copy(alarms = HryParsers.alarms(frame.payload), updatedAt = System.currentTimeMillis())
+                        }
+                    }
+                    frame.command == 0x09 && frame.key == 0x09 -> {
+                        HryParsers.settings(frame.payload)?.let { parsed ->
+                            _snapshot.update {
+                                it.copy(settings = parsed, updatedAt = System.currentTimeMillis())
+                            }
+                        }
+                    }
+                    frame.command == 0x11 && frame.key == 0x11 -> {
+                        HryParsers.waterReminder(frame.payload)?.let { parsed ->
+                            _snapshot.update {
+                                it.copy(water = parsed, updatedAt = System.currentTimeMillis())
+                            }
+                        }
+                    }
+                    frame.command == Hry.KEY_NOTIFICATION && frame.key == 0x12 -> {
+                        _snapshot.update {
+                            it.copy(
+                                notifications = HryParsers.notificationSettings(frame.payload),
+                                updatedAt = System.currentTimeMillis(),
+                            )
                         }
                     }
                 }
@@ -228,6 +254,7 @@ class WatchConnectionManager(
             handshakeJob = scope.launch { handshake() }
             setState(ConnectionStatus.READY, name = name, address = address)
             startActivityRefreshLoop()
+            startAutoSyncLoop()
         } catch (error: Exception) {
             if (currentGeneration != generation) return
             val reason = error.message ?: error.javaClass.simpleName
@@ -250,10 +277,7 @@ class WatchConnectionManager(
 
     private suspend fun handshake() {
         syncTime()
-        readFeatures()
         readDeviceInfo()
-        readWatchFaces()
-        scope.launch { requestActivity() }
     }
 
     private fun startActivityRefreshLoop() {
@@ -264,6 +288,19 @@ class WatchConnectionManager(
                 if (_state.value.status == ConnectionStatus.READY) {
                     requestActivity()
                 }
+            }
+        }
+    }
+
+    private fun startAutoSyncLoop() {
+        autoSyncJob?.cancel()
+        autoSyncJob = scope.launch {
+            handshakeJob?.join()
+            while (isActive) {
+                if (_state.value.status == ConnectionStatus.READY) {
+                    runCatching { refreshSnapshot() }
+                }
+                delay(15 * 60_000L)
             }
         }
     }
@@ -369,6 +406,8 @@ class WatchConnectionManager(
     private fun teardown() {
         activityRefreshJob?.cancel()
         activityRefreshJob = null
+        autoSyncJob?.cancel()
+        autoSyncJob = null
         handshakeJob?.cancel()
         handshakeJob = null
         collectors.forEach { it.cancel() }
@@ -545,101 +584,34 @@ class WatchConnectionManager(
         }
 
         try {
-        // Capability fallback: 2A28 is read on connect; 19/00 is kept as a second source.
-        val features19 = query(
-            "features19",
-            HryCommands.queryFeatures(),
-            expectData = false,
-            timeoutMs = 1_500,
-        )
-        if (features19 is CommandOutcome.Data && _features.value == null) {
-            HryParsers.features(features19.payload)?.let { _features.value = it }
-        }
-        val identity = query("identity", HryCommands.queryDeviceInfo(), timeoutMs = 5_000)
-        if (identity is CommandOutcome.Data) {
-            HryParsers.deviceInfo(identity.payload)?.let { parsed ->
-                _info.update { info ->
-                    (info ?: DeviceInfo()).copy(
-                        firmware = parsed.firmware ?: info?.firmware,
-                        project = parsed.project ?: info?.project,
-                    )
+            val settings = query("settings", HryCommands.querySettings(), timeoutMs = 8_000)
+            if (settings is CommandOutcome.Data) {
+                HryParsers.settings(settings.payload)?.let {
+                    snap = snap.copy(settings = it)
+                    publishSnapshot()
                 }
             }
-        }
-        val settings = query("settings", HryCommands.querySettings(), timeoutMs = 5_000)
-        if (settings is CommandOutcome.Data) {
-            HryParsers.settings(settings.payload)?.let {
-                snap = snap.copy(settings = it)
+            val alarms = query("alarms", HryCommands.queryAlarms(), timeoutMs = 10_000)
+            if (alarms is CommandOutcome.Data) {
+                snap = snap.copy(alarms = HryParsers.alarms(alarms.payload))
                 publishSnapshot()
             }
-        }
-        val alarms = query("alarms", HryCommands.queryAlarms(), timeoutMs = 4_000)
-        if (alarms is CommandOutcome.Data) {
-            snap = snap.copy(alarms = HryParsers.alarms(alarms.payload))
-            publishSnapshot()
-        }
-        val activity = query("activity", HryCommands.queryTodayActivity(), timeoutMs = 4_000)
-        if (activity is CommandOutcome.Data) {
-            HryParsers.activity(activity.payload)?.let { applyActivity(it) }
-        } else if (alive) {
-            val stream = query("activity-stream", HryCommands.startActivitySync(), timeoutMs = 4_000)
-            if (stream is CommandOutcome.Data) {
-                HryParsers.activity(stream.payload)?.let { applyActivity(it) }
+            val activity = query("activity", HryCommands.queryTodayActivity(), timeoutMs = 12_000)
+            if (activity is CommandOutcome.Data) {
+                HryParsers.activity(activity.payload)?.let { applyActivity(it) }
             }
-        }
-        val faces = query("faces", HryCommands.queryWatchFaces(), timeoutMs = 6_000)
-        if (faces is CommandOutcome.Data) {
-            val codeBytes = if (_features.value?.contains(Feature.CODE_8BYTES) == true) 8 else 2
-            HryParsers.watchFaces(faces.payload, codeBytes)?.let {
-                _faces.value = it
-                snap = snap.copy(faces = it)
+            val water = query("water", HryCommands.queryWaterReminder(), timeoutMs = 8_000)
+            if (water is CommandOutcome.Data) {
+                HryParsers.waterReminder(water.payload)?.let {
+                    snap = snap.copy(water = it)
+                    publishSnapshot()
+                }
+            }
+            val notifications = query("notifications", HryCommands.queryNotificationSettings(), timeoutMs = 5_000)
+            if (notifications is CommandOutcome.Data) {
+                snap = snap.copy(notifications = HryParsers.notificationSettings(notifications.payload))
                 publishSnapshot()
             }
-        }
-        val customFace = query("custom-face", HryCommands.queryCustomFace(), timeoutMs = 5_000)
-        if (customFace is CommandOutcome.Data) {
-            HryParsers.customFace(customFace.payload)?.let {
-                snap = snap.copy(customFace = it)
-                publishSnapshot()
-            }
-        }
-        val water = query("water", HryCommands.queryWaterReminder(), timeoutMs = 5_000)
-        if (water is CommandOutcome.Data) {
-            HryParsers.waterReminder(water.payload)?.let {
-                snap = snap.copy(water = it)
-                publishSnapshot()
-            }
-        }
-        val notifications = query("notifications", HryCommands.queryNotificationSettings(), timeoutMs = 2_000)
-        if (notifications is CommandOutcome.Data) {
-            snap = snap.copy(notifications = HryParsers.notificationSettings(notifications.payload))
-            publishSnapshot()
-        }
-        val sedentary = query("sedentary", HryCommands.querySedentaryReminder(), timeoutMs = 2_000)
-        if (sedentary is CommandOutcome.Data) {
-            HryParsers.sedentaryReminder(sedentary.payload)?.let {
-                snap = snap.copy(sedentary = it)
-                publishSnapshot()
-            }
-        }
-        val ota = query("ota-identity", HryCommands.queryOtaIdentity(), timeoutMs = 4_000)
-        if (ota is CommandOutcome.Data) {
-            HryParsers.otaIdentity(ota.payload)?.let {
-                snap = snap.copy(otaIdentity = it)
-                publishSnapshot()
-            }
-        }
-        val product = query("product-identity", HryCommands.queryProductIdentity(), timeoutMs = 4_000)
-        if (product is CommandOutcome.Data) {
-            snap = snap.copy(productIdentity = HryParsers.productIdentity(product.payload))
-            publishSnapshot()
-        }
-        query("bt-state", HryCommands.queryBtState(), expectData = false, timeoutMs = 2_000)
-        query("social-types", HryCommands.querySocialTypes(), expectData = false, timeoutMs = 2_000)
-        query("payment-types", HryCommands.queryPaymentTypes(), expectData = false, timeoutMs = 2_000)
-        query("power-save", HryCommands.queryPowerSave(), expectData = false, timeoutMs = 2_000)
-        query("medication", HryCommands.queryMedication(), expectData = false, timeoutMs = 2_000)
-
         } finally {
             // Publish partial results even if a later query stalls or is cancelled.
             publishSnapshot()
@@ -675,8 +647,7 @@ class WatchConnectionManager(
         )
         if (outcome.isSuccess) {
             delay(200)
-            refreshSedentary(session)
-            // 14/00 is ACK-only on this firmware; the settings block still carries tag 3.
+            // 14/00 is ACK-only on this firmware; the settings block carries tag 3.
             refreshSettings(session)
         }
         return outcome
@@ -724,13 +695,20 @@ class WatchConnectionManager(
         }
         val mismatch = alarms.zip(actual).any { (want, got) ->
             want.hour != got.hour || want.minute != got.minute ||
-                want.id != got.serialId || want.daysMask != got.repeatMask
+                want.daysMask != got.repeatMask
         }
         return if (mismatch) CommandOutcome.Failed("readback mismatch") else outcome
     }
 
-    override suspend fun setUnits(metric: Boolean): CommandOutcome =
-        sessionOrNull()?.execute(HryCommands.setUnits(metric)) ?: CommandOutcome.NotConnected
+    override suspend fun setUnits(metric: Boolean): CommandOutcome {
+        val session = sessionOrNull() ?: return CommandOutcome.NotConnected
+        val outcome = session.execute(HryCommands.setUnits(metric))
+        if (outcome.isSuccess) {
+            delay(200)
+            refreshSettings(session)
+        }
+        return outcome
+    }
 
     /** Enable every notification channel on the watch, then read the filter back. */
     suspend fun enableAllNotifications(): CommandOutcome {
@@ -807,16 +785,11 @@ class WatchConnectionManager(
 
     override suspend fun requestActivity(): CommandOutcome {
         val session = sessionOrNull() ?: return CommandOutcome.NotConnected
-        val today = session.execute(HryCommands.queryTodayActivity(), expectData = true, timeoutMs = 4_000)
+        val today = session.execute(HryCommands.queryTodayActivity(), expectData = true, timeoutMs = 10_000)
         if (today is CommandOutcome.Data) {
             HryParsers.activity(today.payload)?.let { applyActivity(it) }
-            return today
         }
-        val stream = session.execute(HryCommands.startActivitySync(), expectData = true, timeoutMs = 8_000)
-        if (stream is CommandOutcome.Data) {
-            HryParsers.activity(stream.payload)?.let { applyActivity(it) }
-        }
-        return stream
+        return today
     }
 
     private suspend fun refreshSettings(session: HrySession) {

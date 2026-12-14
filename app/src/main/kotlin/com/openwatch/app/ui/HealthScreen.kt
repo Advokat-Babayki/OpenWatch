@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.Button
@@ -28,31 +27,36 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.openwatch.app.ActivityHistoryEntry
+import com.openwatch.app.PulseHistoryEntry
 import com.openwatch.app.R
 import com.openwatch.core.ActivityDay
-import com.openwatch.core.BatteryState
-import com.openwatch.core.ConnectionState
-import com.openwatch.core.ConnectionStatus
 import com.openwatch.core.formatKilocalories
 import com.openwatch.core.formatKilometers
-import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 
 @Composable
 fun HealthScreen(
-    state: ConnectionState,
-    battery: BatteryState?,
+    connected: Boolean,
     heartActive: Boolean,
-    heartRaw: String?,
     heartBpm: Int?,
+    pulseHistory: List<PulseHistoryEntry>,
+    spo2Active: Boolean,
+    spo2: Int?,
+    bloodPressureActive: Boolean,
+    bloodPressure: Pair<Int, Int>?,
     activity: ActivityDay?,
     activityUpdatedAt: Long?,
-    activityRaw: String?,
+    activityHistory: List<ActivityHistoryEntry>,
     onStartHeart: () -> Unit,
     onStopHeart: () -> Unit,
-    onSyncActivity: () -> Unit,
+    onStartSpo2: () -> Unit,
+    onStopSpo2: () -> Unit,
+    onStartBloodPressure: () -> Unit,
+    onStopBloodPressure: () -> Unit,
 ) {
-    val connected = state.status == ConnectionStatus.READY
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -78,15 +82,7 @@ fun HealthScreen(
         }
 
         item {
-            SectionCard(
-                title = stringResource(R.string.heart_rate),
-                trailing = { ExperimentalBadge() },
-            ) {
-                Text(
-                    text = stringResource(R.string.heart_rate_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            SectionCard(title = stringResource(R.string.heart_rate)) {
                 if (heartActive) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         OutlinedButton(onClick = onStopHeart) {
@@ -94,7 +90,7 @@ fun HealthScreen(
                         }
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            text = stringResource(R.string.waiting_data),
+                            text = stringResource(R.string.heart_measuring),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -103,61 +99,112 @@ fun HealthScreen(
                     Button(onClick = onStartHeart, enabled = connected) {
                         Icon(Icons.Filled.Favorite, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.start))
+                        Text(stringResource(R.string.heart_measure))
                     }
                 }
-                heartBpm?.let {
+                if (heartBpm != null) {
                     Text(
-                        text = stringResource(R.string.possible_heart_rate, it),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
+                        text = stringResource(R.string.heart_rate_result, heartBpm),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
-                heartRaw?.let {
+                val recentPulse = pulseHistory.takeLast(5).reversed()
+                if (recentPulse.isNotEmpty()) {
                     Text(
-                        text = stringResource(R.string.raw_payload),
+                        text = stringResource(R.string.pulse_history),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    RawBlock(it)
+                    val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+                    recentPulse.forEach { entry ->
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = timeFormat.format(Date(entry.at)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = stringResource(R.string.heart_rate_result, entry.bpm),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = stringResource(R.string.spo2)) {
+                if (spo2Active) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(onClick = onStopSpo2) {
+                            Text(stringResource(R.string.stop))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = stringResource(R.string.heart_measuring),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    Button(onClick = onStartSpo2, enabled = connected) {
+                        Text(stringResource(R.string.measure_spo2))
+                    }
+                }
+                spo2?.let {
+                    Text(
+                        text = stringResource(R.string.spo2_result, it),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = stringResource(R.string.blood_pressure)) {
+                if (bloodPressureActive) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(onClick = onStopBloodPressure) {
+                            Text(stringResource(R.string.stop))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = stringResource(R.string.heart_measuring),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    Button(onClick = onStartBloodPressure, enabled = connected) {
+                        Text(stringResource(R.string.measure_bp))
+                    }
+                }
+                bloodPressure?.let { (systolic, diastolic) ->
+                    Text(
+                        text = stringResource(R.string.bp_result, systolic, diastolic),
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }
 
         item {
             SectionCard(title = stringResource(R.string.activity)) {
-                Text(
-                    text = stringResource(R.string.activity_hint),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Button(onClick = onSyncActivity, enabled = connected) {
-                    Icon(Icons.Filled.DirectionsWalk, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.activity_sync))
-                }
-                if (activity != null) {
+                if (activity == null) {
+                    Text(
+                        text = stringResource(R.string.activity_waiting),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
                     val totalSteps = activity.totalSteps
                     val totalDistance = activity.totalDistanceMeters
                     val totalCalories = activity.totalCalories
-                    Text(
-                        text = stringResource(
-                            R.string.activity_for_date,
-                            "%04d-%02d-%02d".format(activity.year, activity.month, activity.day),
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    activityUpdatedAt?.let { updated ->
-                        Text(
-                            text = stringResource(
-                                R.string.activity_updated,
-                                DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(updated)),
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatTile(stringResource(R.string.steps), totalSteps.toString(), Modifier.weight(1f))
                         StatTile(
@@ -171,44 +218,23 @@ fun HealthScreen(
                             Modifier.weight(1f),
                         )
                     }
-                    Text(
-                        text = stringResource(R.string.activity_compare),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.metric), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
-                        Text(stringResource(R.string.raw_value), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
-                        Text(stringResource(R.string.app_value), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
-                    }
-                    MetricRow(
-                        stringResource(R.string.steps),
-                        totalSteps.toString(),
-                        totalSteps.toString(),
-                    )
-                    MetricRow(
-                        stringResource(R.string.distance),
-                        "$totalDistance ${stringResource(R.string.meters)}",
-                        "${formatKilometers(totalDistance)} ${stringResource(R.string.kilometers)}",
-                    )
-                    MetricRow(
-                        stringResource(R.string.calories),
-                        "$totalCalories ${stringResource(R.string.calories_unit)}",
-                        "${formatKilocalories(totalCalories)} ${stringResource(R.string.kilocalories)}",
-                    )
-                    Text(
-                        text = stringResource(R.string.activity_unit_note),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    val nonZero = activity.hours.filter { it.steps > 0 || it.distanceRaw > 0 || it.caloriesRaw > 0 }
-                    if (nonZero.isEmpty()) {
+                    activityUpdatedAt?.let { updated ->
                         Text(
-                            text = stringResource(R.string.activity_empty_slots),
-                            style = MaterialTheme.typography.bodySmall,
+                            text = stringResource(
+                                R.string.activity_updated,
+                                SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(updated)),
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    } else {
+                    }
+                    val nonZero = activity.hours.filter { it.steps > 0 || it.distanceRaw > 0 || it.caloriesRaw > 0 }
+                    if (nonZero.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.activity_by_hour),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         nonZero.forEach { hour ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -227,78 +253,40 @@ fun HealthScreen(
                         }
                     }
                 }
-                activityRaw?.let {
+            }
+        }
+
+        item {
+            SectionCard(title = stringResource(R.string.activity_history)) {
+                val history = activityHistory.takeLast(7).reversed()
+                if (history.isEmpty()) {
                     Text(
-                        text = stringResource(R.string.raw_payload),
-                        style = MaterialTheme.typography.labelMedium,
+                        text = stringResource(R.string.history_empty),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    RawBlock(it)
+                } else {
+                    history.forEach { day ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = day.date,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "${day.steps} · ${formatKilometers(day.distanceMeters)} " +
+                                    "${stringResource(R.string.kilometers)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }
-
-        item {
-            SectionCard {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatTile(
-                        label = stringResource(R.string.steps),
-                        value = activity?.totalSteps?.toString() ?: "—",
-                        modifier = Modifier.weight(1f),
-                    )
-                    StatTile(
-                        label = stringResource(R.string.sleep),
-                        value = "—",
-                        modifier = Modifier.weight(1f),
-                    )
-                    StatTile(
-                        label = stringResource(R.string.spo2),
-                        value = "—",
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.sleep_spo2_not_confirmed),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        item {
-            SectionCard(title = stringResource(R.string.battery)) {
-                Text(
-                    text = battery?.percent?.let { stringResource(R.string.battery_value, it) }
-                        ?: stringResource(R.string.battery_unknown),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ExperimentalBadge() {
-    Surface(
-        color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f),
-        contentColor = MaterialTheme.colorScheme.tertiary,
-        shape = RoundedCornerShape(999.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.experimental),
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        )
-    }
-}
-
-@Composable
-private fun MetricRow(label: String, raw: String, app: String) {
-    Row(modifier = Modifier.fillMaxWidth()) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-        Text(raw, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-        Text(app, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
     }
 }
 

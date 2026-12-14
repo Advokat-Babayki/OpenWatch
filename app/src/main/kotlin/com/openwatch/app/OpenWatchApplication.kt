@@ -23,6 +23,7 @@ class OpenWatchApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        FileLog.init(this)
         container = AppContainer(this)
         if (BuildConfig.DEBUG) {
             // Local-only test hooks used by the hardware harness. Not present in release builds.
@@ -75,6 +76,55 @@ class OpenWatchApplication : Application() {
                                         .writeText(outcome.toString())
                                 }
                             }
+                            ACTION_DEBUG_CALL -> container.scope.launch {
+                                val active = intent.getBooleanExtra(EXTRA_ACTIVE, true)
+                                runCatching { container.watch.pushCall(active, if (active) "Тест" else "") }
+                            }
+                            ACTION_DEBUG_SPO2 -> container.scope.launch {
+                                val enabled = intent.getBooleanExtra(EXTRA_ACTIVE, true)
+                                val outcome = runCatching { container.watch.startSpo2(enabled) }
+                                    .getOrElse { it.message ?: it.javaClass.simpleName }
+                                FileLog.append("DEBUG SPO2 enabled=$enabled result=$outcome")
+                            }
+                            ACTION_DEBUG_BP -> container.scope.launch {
+                                val enabled = intent.getBooleanExtra(EXTRA_ACTIVE, true)
+                                val outcome = runCatching { container.watch.startBloodPressure(enabled) }
+                                    .getOrElse { it.message ?: it.javaClass.simpleName }
+                                FileLog.append("DEBUG BP enabled=$enabled result=$outcome")
+                            }
+                            ACTION_DEBUG_WRITE_ALARMS -> container.scope.launch {
+                                val raw = intent.getStringExtra(EXTRA_ALARMS).orEmpty()
+                                val today = java.time.LocalDate.now()
+                                val alarms = raw.split(';').filter { it.isNotBlank() }.mapNotNull { item ->
+                                    val parts = item.split(':').map { it.toIntOrNull() ?: return@mapNotNull null }
+                                    if (parts.size == 3) {
+                                        com.openwatch.core.AlarmWrite(
+                                            year = today.year,
+                                            month = today.monthValue,
+                                            day = today.dayOfMonth,
+                                            hour = parts[0],
+                                            minute = parts[1],
+                                            id = 0,
+                                            daysMask = parts[2],
+                                        )
+                                    } else if (parts.size == 6) {
+                                        com.openwatch.core.AlarmWrite(
+                                            year = parts[0],
+                                            month = parts[1],
+                                            day = parts[2],
+                                            hour = parts[3],
+                                            minute = parts[4],
+                                            id = 0,
+                                            daysMask = parts[5],
+                                        )
+                                    } else {
+                                        null
+                                    }
+                                }
+                                val outcome = runCatching { container.watch.writeAlarms(alarms) }
+                                    .getOrElse { it.message ?: it.javaClass.simpleName }
+                                FileLog.append("DEBUG alarms $raw result=$outcome")
+                            }
                         }
                     }
                 },
@@ -84,6 +134,10 @@ class OpenWatchApplication : Application() {
                     addAction(ACTION_DEBUG_NOTIFY_TYPE)
                     addAction(ACTION_DEBUG_SELECT_FACE)
                     addAction(ACTION_DEBUG_ENABLE_NOTIFICATIONS)
+                    addAction(ACTION_DEBUG_CALL)
+                    addAction(ACTION_DEBUG_SPO2)
+                    addAction(ACTION_DEBUG_BP)
+                    addAction(ACTION_DEBUG_WRITE_ALARMS)
                 },
                 ContextCompat.RECEIVER_EXPORTED,
             )
@@ -96,9 +150,15 @@ class OpenWatchApplication : Application() {
         const val ACTION_DEBUG_NOTIFY_TYPE = "com.openwatch.app.DEBUG_NOTIFY_TYPE"
         const val ACTION_DEBUG_SELECT_FACE = "com.openwatch.app.DEBUG_SELECT_FACE"
         const val ACTION_DEBUG_ENABLE_NOTIFICATIONS = "com.openwatch.app.DEBUG_ENABLE_NOTIFICATIONS"
+        const val ACTION_DEBUG_CALL = "com.openwatch.app.DEBUG_CALL"
+        const val ACTION_DEBUG_SPO2 = "com.openwatch.app.DEBUG_SPO2"
+        const val ACTION_DEBUG_BP = "com.openwatch.app.DEBUG_BP"
+        const val ACTION_DEBUG_WRITE_ALARMS = "com.openwatch.app.DEBUG_WRITE_ALARMS"
         const val EXTRA_TYPE = "type"
         const val EXTRA_TEXT = "text"
         const val EXTRA_CODE = "code"
+        const val EXTRA_ACTIVE = "active"
+        const val EXTRA_ALARMS = "alarms"
     }
 }
 
@@ -116,6 +176,7 @@ class AppContainer(application: Application) {
         scope.launch {
             watch.logs.collect { entry ->
                 _logs.update { current -> (current + entry).takeLast(300) }
+                FileLog.append("${entry.direction} ${entry.label} ${entry.hex}".trim())
             }
         }
     }

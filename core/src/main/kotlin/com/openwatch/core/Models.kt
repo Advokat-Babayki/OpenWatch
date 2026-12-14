@@ -186,6 +186,8 @@ sealed interface WatchEvent {
     data object MediaPlayPause : WatchEvent
     data class RawFrame(val command: Int, val key: Int, val payloadHex: String) : WatchEvent
     data class HeartRateRaw(val hex: String) : WatchEvent
+    data class Spo2Raw(val hex: String) : WatchEvent
+    data class BloodPressureRaw(val hex: String) : WatchEvent
     data class ActivityBlock(val hex: String) : WatchEvent
 }
 

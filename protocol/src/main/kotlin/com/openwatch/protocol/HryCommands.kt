@@ -138,7 +138,7 @@ object HryCommands {
     fun queryAlarms(): HryFrame = HryFrame(0x08, 0x00, ByteArray(0))
     fun querySettings(): HryFrame = HryFrame(0x09, 0x00, ByteArray(0))
     fun queryTodayActivity(): HryFrame = HryFrame(Hry.CMD_ACTIVITY, 0x0A, ByteArray(0))
-    fun startActivitySync(): HryFrame = HryFrame(Hry.CMD_ACTIVITY, 0x07, ByteArray(0))
+    fun startActivitySync(): HryFrame = HryFrame(Hry.CMD_ACTIVITY, 0x01, ByteArray(0))
     fun queryWaterReminder(): HryFrame = HryFrame(0x11, 0x00, ByteArray(0))
     /** HryFine command 18 decimal (0x12), not 0x18. */
     fun queryNotificationSettings(): HryFrame = HryFrame(Hry.KEY_NOTIFICATION, 0x00, ByteArray(0))
@@ -159,7 +159,7 @@ object HryCommands {
     fun queryPowerSave(): HryFrame = HryFrame(0x1A, 0x07, ByteArray(0))
     fun queryMedication(): HryFrame = HryFrame(0x10, 0x00, ByteArray(0))
     fun setUnits(metric: Boolean = true): HryFrame =
-        HryFrame(Hry.CMD_SETTINGS, 0x1B, byteArrayOf(if (metric) 1 else 0))
+        HryFrame(Hry.CMD_SETTINGS, 0x1B, byteArrayOf(if (metric) 0 else 1))
     fun startSpo2(enabled: Boolean): HryFrame =
         HryFrame(Hry.CMD_SETTINGS, 0x1C, byteArrayOf(if (enabled) 1 else 0))
     fun startBloodPressure(enabled: Boolean): HryFrame =

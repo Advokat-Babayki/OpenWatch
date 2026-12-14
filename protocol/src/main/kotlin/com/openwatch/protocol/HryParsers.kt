@@ -3,6 +3,7 @@ package com.openwatch.protocol
 import com.openwatch.core.ActivityDay
 import com.openwatch.core.ActivityHour
 import com.openwatch.core.AlarmList
+import com.openwatch.core.BloodPressureReading
 import com.openwatch.core.CustomFaceInfo
 import com.openwatch.core.DeviceInfo
 import com.openwatch.core.Feature
@@ -14,6 +15,7 @@ import com.openwatch.core.NotificationSettingsInfo
 import com.openwatch.core.OtaIdentityInfo
 import com.openwatch.core.ProductIdentityInfo
 import com.openwatch.core.SedentaryReminderInfo
+import com.openwatch.core.SpO2Reading
 import com.openwatch.core.WatchAlarm
 import com.openwatch.core.WatchEvent
 import com.openwatch.core.WatchFaces
@@ -124,6 +126,7 @@ object HryParsers {
         var dnd: WindowSetting? = null
         var sedentary: SedentaryReminderInfo? = null
         var temperatureUnit: Int? = null
+        var metricUnits: Boolean? = null
         var legacyFlags: List<Int> = emptyList()
         val extra = mutableMapOf<Int, String>()
         var unparsedTail: String? = null
@@ -205,6 +208,7 @@ object HryParsers {
                     extra[tag] = Hry.hex(value)
                 }
                 11 -> if (value.isNotEmpty()) hour24 = (value[0].toInt() and 1) != 1
+                12 -> if (value.isNotEmpty()) metricUnits = (value[0].toInt() and 0xFF) == 0
                 14 -> if (value.isNotEmpty()) temperatureUnit = value[0].toInt() and 0xFF
                 else -> extra[tag] = Hry.hex(value)
             }
@@ -224,6 +228,7 @@ object HryParsers {
             dnd = dnd,
             sedentary = sedentary,
             temperatureUnit = temperatureUnit,
+            metricUnits = metricUnits,
             legacyNotificationFlags = legacyFlags,
             extraRecords = extra,
             unparsedTailHex = unparsedTail,
@@ -306,6 +311,53 @@ object HryParsers {
             day = b1 and 0x1F,
             samples = samples,
         )
+    }
+
+    fun spo2(payload: ByteArray): SpO2Reading? {
+        val sample = lastVitalSample(payload) ?: return null
+        val offset = sample.first
+        val value = u32be(payload, offset + 4).toInt().takeIf { it in 50..100 }
+            ?: (payload[offset + 7].toInt() and 0xFF).takeIf { it in 50..100 }
+            ?: return null
+        return SpO2Reading(
+            rawHex = Hry.hex(payload),
+            year = sample.second.first,
+            month = sample.second.second,
+            day = sample.second.third,
+            percent = value,
+        )
+    }
+
+    fun bloodPressure(payload: ByteArray): BloodPressureReading? {
+        val sample = lastVitalSample(payload) ?: return null
+        val offset = sample.first
+        val systolic = payload[offset + 6].toInt() and 0xFF
+        val diastolic = payload[offset + 7].toInt() and 0xFF
+        if (systolic !in 50..300 || diastolic !in 30..200 || systolic <= diastolic) return null
+        return BloodPressureReading(
+            rawHex = Hry.hex(payload),
+            year = sample.second.first,
+            month = sample.second.second,
+            day = sample.second.third,
+            systolic = systolic,
+            diastolic = diastolic,
+        )
+    }
+
+    private fun lastVitalSample(payload: ByteArray): Pair<Int, Triple<Int, Int, Int>>? {
+        if (payload.size < 12) return null
+        val count = u16be(payload, 2)
+        if (count !in 1..50) return null
+        val offset = 4 + (count - 1) * 8
+        if (offset + 8 > payload.size) return null
+        val b0 = payload[0].toInt() and 0xFF
+        val b1 = payload[1].toInt() and 0xFF
+        val date = Triple(
+            2000 + ((b0 and 0x7F) shr 1),
+            ((b0 and 1) shl 3) or (b1 shr 5),
+            b1 and 0x1F,
+        )
+        return offset to date
     }
 
     /** 18/00 notification preferences: 12 bytes with two nibbles per byte, plus optional MAX. */
@@ -421,6 +473,8 @@ object HryParsers {
             Hry.CMD_ACTIVITY -> when (frame.key) {
                 0x02 -> WatchEvent.ActivityBlock(Hry.hex(frame.payload))
                 0x04 -> WatchEvent.HeartRateRaw(Hry.hex(frame.payload))
+                0x05 -> WatchEvent.BloodPressureRaw(Hry.hex(frame.payload))
+                0x0E -> WatchEvent.Spo2Raw(Hry.hex(frame.payload))
                 0x08 -> WatchEvent.RawFrame(frame.command, frame.key, "")
                 else -> WatchEvent.RawFrame(frame.command, frame.key, Hry.hex(frame.payload))
             }

@@ -7,10 +7,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.openwatch.app.ui.HomeScreen
 import com.openwatch.app.ui.OpenWatchTheme
+import com.openwatch.core.AlarmList
 import com.openwatch.core.BatteryState
 import com.openwatch.core.ConnectionState
 import com.openwatch.core.ConnectionStatus
 import com.openwatch.core.DeviceInfo
+import com.openwatch.core.WatchAlarm
+import com.openwatch.core.WatchSnapshot
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,13 +33,13 @@ class HomeScreenTest {
                     state = ConnectionState(status = ConnectionStatus.IDLE),
                     battery = null,
                     info = null,
-                    features = null,
-                    lastSyncAt = null,
+                    snapshot = WatchSnapshot(),
                     onOpenScan = {},
-                    onSync = {},
                     onFind = {},
-                    onTest = {},
                     onReconnect = {},
+                    onAddAlarm = { _, _, _ -> },
+                    onUpdateAlarm = { _, _, _, _ -> },
+                    onDeleteAlarm = {},
                 )
             }
         }
@@ -45,7 +48,18 @@ class HomeScreenTest {
     }
 
     @Test
-    fun connectedHomeShowsBatteryAndQuickActions() {
+    fun connectedHomeShowsBatteryAndAlarms() {
+        val alarm = WatchAlarm(
+            index = 0,
+            year = 2026,
+            month = 12,
+            day = 14,
+            hour = 7,
+            minute = 30,
+            serialId = 0,
+            repeatMask = 0x1F,
+            rawHex = "",
+        )
         composeRule.setContent {
             OpenWatchTheme {
                 HomeScreen(
@@ -55,20 +69,21 @@ class HomeScreenTest {
                         address = "00:00:00:00:00:00",
                     ),
                     battery = BatteryState(percent = 57),
-                    info = DeviceInfo(name = "Watch 10 Pro Max", firmware = "V1.5"),
-                    features = null,
-                    lastSyncAt = 1_700_000_000_000,
+                    info = DeviceInfo(name = "Watch 10 Pro Max", firmware = "V1.3"),
+                    snapshot = WatchSnapshot(alarms = AlarmList("", listOf(alarm))),
                     onOpenScan = {},
-                    onSync = {},
                     onFind = {},
-                    onTest = {},
                     onReconnect = {},
+                    onAddAlarm = { _, _, _ -> },
+                    onUpdateAlarm = { _, _, _, _ -> },
+                    onDeleteAlarm = {},
                 )
             }
         }
         composeRule.onNodeWithText("Watch 10 Pro Max").assertExists()
         composeRule.onNodeWithText("57%").assertExists()
-        composeRule.onNodeWithText(context.getString(R.string.sync_time)).assertExists()
+        composeRule.onNodeWithText("07:30").assertExists()
+        composeRule.onNodeWithText(context.getString(R.string.alarm_weekdays)).assertExists()
         composeRule.onNodeWithText(context.getString(R.string.find_watch_action)).assertExists()
     }
 }

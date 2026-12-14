@@ -80,9 +80,12 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
     val heartActive by viewModel.heartRateActive.collectAsStateWithLifecycle()
     val heartRaw by viewModel.lastHeartRateRaw.collectAsStateWithLifecycle()
     val heartBpm by viewModel.heartRateBpm.collectAsStateWithLifecycle()
+    val spo2Active by viewModel.spo2Active.collectAsStateWithLifecycle()
+    val spo2 by viewModel.spo2.collectAsStateWithLifecycle()
+    val bloodPressureActive by viewModel.bloodPressureActive.collectAsStateWithLifecycle()
+    val bloodPressure by viewModel.bloodPressure.collectAsStateWithLifecycle()
     val activityRaw by viewModel.lastActivityRaw.collectAsStateWithLifecycle()
     val weatherStatus by viewModel.weatherStatus.collectAsStateWithLifecycle()
-    val lastNotification by viewModel.lastNotification.collectAsStateWithLifecycle()
 
     var showScan by remember { mutableStateOf(false) }
     var listenerEnabled by remember { mutableStateOf(false) }
@@ -152,15 +155,6 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
         runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         Unit
     }
-    val exportLogs: () -> Unit = {
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.logs_export_subject))
-            putExtra(Intent.EXTRA_TEXT, viewModel.buildExportText())
-        }
-        runCatching { context.startActivity(Intent.createChooser(send, context.getString(R.string.export_logs))) }
-        Unit
-    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -218,19 +212,16 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     state = state,
                     battery = battery,
                     info = info,
-                    features = features,
                     snapshot = snapshot,
-                    lastSyncAt = lastSyncAt,
-                    refreshingData = refreshingSnapshot,
                     onOpenScan = {
                         showScan = true
                         requireBle { viewModel.startScan() }
                     },
-                    onSync = viewModel::syncTime,
                     onFind = viewModel::findWatch,
-                    onTest = viewModel::testNotification,
                     onReconnect = { requireBle { viewModel.reconnect() } },
-                    onRefreshData = viewModel::refreshAllData,
+                    onAddAlarm = viewModel::addAlarm,
+                    onUpdateAlarm = viewModel::updateAlarm,
+                    onDeleteAlarm = viewModel::deleteAlarm,
                 )
             }
             composable("device") {
@@ -238,10 +229,6 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     state = state,
                     battery = battery,
                     info = info,
-                    features = features,
-                    faces = faces,
-                    lastSyncAt = lastSyncAt,
-                    onSync = viewModel::syncTime,
                     onFind = viewModel::findWatch,
                     onReconnect = { requireBle { viewModel.reconnect() } },
                     onDisconnect = viewModel::disconnect,
@@ -249,7 +236,6 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                         runCatching { context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
                         Unit
                     },
-                    onReadData = viewModel::readDeviceData,
                 )
             }
             composable("notifications") {
@@ -257,69 +243,48 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     settings = settings,
                     apps = installedApps,
                     listenerEnabled = listenerEnabled,
-                    connected = connected,
                     onToggleNotifications = viewModel::setNotificationsEnabled,
                     onTogglePackage = viewModel::setPackageEnabled,
                     onOpenListener = openListenerSettings,
-                    onTest = viewModel::testNotification,
                 )
             }
             composable("health") {
                 HealthScreen(
-                    state = state,
-                    battery = battery,
+                    connected = connected,
                     heartActive = heartActive,
-                    heartRaw = heartRaw,
                     heartBpm = heartBpm,
+                    pulseHistory = settings.pulseHistory,
+                    spo2Active = spo2Active,
+                    spo2 = spo2,
+                    bloodPressureActive = bloodPressureActive,
+                    bloodPressure = bloodPressure,
                     activity = snapshot.activity,
                     activityUpdatedAt = snapshot.activityUpdatedAt,
-                    activityRaw = activityRaw,
+                    activityHistory = settings.activityHistory,
                     onStartHeart = viewModel::startHeartRate,
                     onStopHeart = viewModel::stopHeartRate,
-                    onSyncActivity = viewModel::requestActivity,
+                    onStartSpo2 = viewModel::startSpo2,
+                    onStopSpo2 = viewModel::stopSpo2,
+                    onStartBloodPressure = viewModel::startBloodPressure,
+                    onStopBloodPressure = viewModel::stopBloodPressure,
                 )
             }
             composable("settings") {
                 SettingsScreen(
                     settings = settings,
-                    logs = logs,
                     snapshot = snapshot,
                     connected = connected,
-                    refreshing = refreshingSnapshot,
                     version = BuildConfig.VERSION_NAME,
-                    onRefreshAll = viewModel::refreshAllData,
-                    onOpenDiagnostics = { navController.navigate("diagnostics") },
                     onAutoConnect = viewModel::setAutoConnect,
                     onLanguage = viewModel::applyLanguage,
                     on24Hour = viewModel::apply24Hour,
+                    onUnits = viewModel::applyUnits,
                     onStepGoal = viewModel::applyStepGoal,
                     onWaterEnabled = viewModel::setWaterEnabled,
+                    onSedentaryEnabled = viewModel::setSedentaryEnabled,
                     weatherStatus = weatherStatus,
                     onSyncWeather = viewModel::syncWeather,
                     onDisconnect = viewModel::disconnect,
-                    onClearLogs = viewModel::clearLogs,
-                    onExport = exportLogs,
-                )
-            }
-            composable("diagnostics") {
-                DiagnosticsScreen(
-                    state = state,
-                    info = info,
-                    features = features,
-                    snapshot = snapshot,
-                    gatt = gatt,
-                    mtu = mtu,
-                    logs = logs,
-                    lastNotification = lastNotification,
-                    weatherStatus = weatherStatus,
-                    settings = settings,
-                    version = BuildConfig.VERSION_NAME,
-                    connected = connected,
-                    refreshing = refreshingSnapshot,
-                    onBack = { navController.popBackStack() },
-                    onRefreshAll = viewModel::refreshAllData,
-                    onTestNotificationType = viewModel::testNotificationType,
-                    onExport = exportLogs,
                 )
             }
         }

@@ -361,6 +361,58 @@ class HryParsersTest {
     }
 
     @Test
+    fun `parses distance units and builds metric setter`() {
+        val metric = HryParsers.settings(ByteArray(5) + byteArrayOf(12, 0))
+        assertNotNull(metric)
+        assertEquals(true, metric.metricUnits)
+        val imperial = HryParsers.settings(ByteArray(5) + byteArrayOf(12, 1))
+        assertNotNull(imperial)
+        assertEquals(false, imperial.metricUnits)
+        assertEquals(0.toByte(), HryCommands.setUnits(true).payload[0])
+        assertEquals(1.toByte(), HryCommands.setUnits(false).payload[0])
+        assertEquals(0x01, HryCommands.startActivitySync().key)
+    }
+
+    @Test
+    fun `round trips alarm write payload`() {
+        val frame = HryCommands.setAlarms(
+            listOf(
+                AlarmSpec(2026, 12, 14, 7, 30, id = 2, daysMask = 0x1F),
+            ),
+        )
+        val parsed = HryParsers.alarms(frame.payload).alarms.single()
+        assertEquals(2026, parsed.year)
+        assertEquals(12, parsed.month)
+        assertEquals(14, parsed.day)
+        assertEquals(7, parsed.hour)
+        assertEquals(30, parsed.minute)
+        assertEquals(2, parsed.serialId)
+        assertEquals(0x1F, parsed.repeatMask)
+    }
+
+    @Test
+    fun `parses captured spo2 and blood pressure frames`() {
+        val spo2 = HryParsers.spo2(Hry.parseHex("358F00010000005D0000005F"))
+        assertNotNull(spo2)
+        assertEquals(2026, spo2.year)
+        assertEquals(12, spo2.month)
+        assertEquals(15, spo2.day)
+        assertEquals(95, spo2.percent)
+
+        val bp = HryParsers.bloodPressure(Hry.parseHex("358F00010000007700007F49"))
+        assertNotNull(bp)
+        assertEquals(127, bp.systolic)
+        assertEquals(73, bp.diastolic)
+
+        val spo2Frame = HryCodec.decode(Hry.parseHex("DF00119105010E000C358F00010000005D0000005F"))
+        assertNotNull(spo2Frame)
+        assertTrue(HryParsers.event(spo2Frame) is com.openwatch.core.WatchEvent.Spo2Raw)
+        val bpFrame = HryCodec.decode(Hry.parseHex("DF00110B050105000C358F00010000007700007F49"))
+        assertNotNull(bpFrame)
+        assertTrue(HryParsers.event(bpFrame) is com.openwatch.core.WatchEvent.BloodPressureRaw)
+    }
+
+    @Test
     fun `maps watch initiated control frames to events`() {
         val findPhone = HryCodec.decode(Hry.parseHex("DF0006F50C0101000101"))
         assertNotNull(findPhone)

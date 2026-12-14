@@ -43,6 +43,7 @@ object NotificationInsights {
 
     fun noteResult(packageName: String, typeId: Int, text: String, result: String) {
         _lastSent.value = LastNotification(System.currentTimeMillis(), packageName, typeId, text, result)
+        FileLog.append("NOTIFY pkg=$packageName type=$typeId result=$result text=${text.take(120)}")
     }
 }
 
