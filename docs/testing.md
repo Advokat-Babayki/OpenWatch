@@ -18,30 +18,33 @@
 |---|---|
 | `ReconnectPolicyTest` | Экспоненциальная задержка 1→2→4→8→16 с, потолок 30 с, лимит попыток |
 
-### Результат прогона 2026-12-14 (третий этап)
+### Результат прогона 2026-12-14 (четвёртый этап)
 
 ```
-:core:test      ActivityMetricsTest      2 tests, 0 failures
-                NotificationTextTest      4 tests, 0 failures
-                NotificationTypeMapperTest 2 tests, 0 failures
-                ReconnectPolicyTest       3 tests, 0 failures
-                WeatherCodesTest          2 tests, 0 failures
-:protocol:test  HryCodecTest              9 tests, 0 failures
-                HryParsersTest           19 tests, 0 failures
-                HrySessionTest            8 tests, 0 failures
-                HryTimeTest               4 tests, 0 failures
-                HryWeatherTest            2 tests, 0 failures
-                IncomingAssemblerTest     6 tests, 0 failures
+:core:test      ActivityMetricsTest       2 tests, 0 failures
+                NotificationTextTest       4 tests, 0 failures
+                NotificationTypeMapperTest 3 tests, 0 failures
+                PrivacyMaskTest            2 tests, 0 failures
+                ReconnectPolicyTest        3 tests, 0 failures
+                WeatherCodesTest           2 tests, 0 failures
+:protocol:test  HryCodecTest               9 tests, 0 failures
+                HryParsersTest            19 tests, 0 failures
+                HrySessionTest             8 tests, 0 failures
+                HryTimeTest                4 tests, 0 failures
+                HryWeatherTest             2 tests, 0 failures
+                IncomingAssemblerTest      6 tests, 0 failures
 ```
 
-Итого 61 тест, 0 падений. Сборка `:app:assembleDebug` успешна.
+Итого 64 теста, 0 падений. Сборка `:app:assembleDebug` успешна.
 
-Добавлены тесты третьего этапа:
+Добавлены тесты третьего/четвёртого этапов:
 
 - живые значения активности: 4282 шага / 2826 м / 108518 кал → 2.83 км / 108.5 ккал;
 - WMO → коды погоды часов, дневной/ночной;
 - точный payload `02/1D`, отрицательные температуры, обрезка города до 50 байт;
-- маппинг пакетов уведомлений, fallback SMS, BigText/MessagingStyle/InboxStyle.
+- политика уведомлений: Telegram/VK native, остальные OTHER(22); тип 0 не fallback;
+- BigText/MessagingStyle/InboxStyle;
+- обезличивание MAC, serial и текста уведомлений в экспорте;
 - ACK не завершает data-запрос; DF после ACK доходит; ACK-only даёт Acked по таймауту;
 - обрезка повторного заголовка `2A28`; реальные фикстуры `09/00`, `08/00`, `05/02`,
   `0F/09`, `0F/04`; парсинг двухбайтных кодов циферблатов.
@@ -72,11 +75,14 @@
 | Выбор циферблата `0F/03` | ACK, активный код не меняется |
 | Сидячий режим `02/14` | ACK, настройка не меняется |
 | Пульс `02/0D` | ACK + `05/04`, возможный BPM 71 (не подтверждён) |
-| Активность, единицы | 4282 шага / 2826 м / 108518 кал; UI 2.83 км / 108.5 ккал |
-| Автообновление активности | 05/0A после подключения и раз в 5 минут; UI 13:54 |
-| Погода `02/1D` | кадр отправлен, ACK; отображение на часах не сверено |
-| Уведомление неизвестного пакета | тип 0 (SMS), ACK; отображение не сверено |
-| Список приложений | установленные приложения с иконками и переключателями |
+| Активность, единицы | 4282 шага / 2826 м / 108518 кал; UI 2.83 км / 108.5 ккал; владелец подтвердил совпадение |
+| Автообновление активности | 05/0A после подключения и раз в 5 минут; UI 14:20 |
+| Погода `02/1D` | кадр и ACK; владелец визуально подтвердил погоду на часах |
+| Уведомление неизвестного пакета | OTHER(22) с именем; ACK; владелец визуально подтвердил |
+| Типы 15/21/22 | Визуально подтверждены владельцем |
+| Тип 0 (SMS) | ACK, но на экране не появился |
+| Диагностика | GATT 6/12, MTU 23, capability-флаги, журнал, экспорт |
+| Основной телефон | ADB недоступен, проверка не выполнена |
 
 Найденные и исправленные дефекты:
 

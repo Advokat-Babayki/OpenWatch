@@ -47,12 +47,32 @@ class OpenWatchApplication : Application() {
                                     File(getExternalFilesDir(null), "openwatch-dump.txt").writeText(dump)
                                 }
                             }
+                            ACTION_DEBUG_NOTIFY_TYPE -> container.scope.launch {
+                                val type = intent.getIntExtra(EXTRA_TYPE, 0)
+                                val text = intent.getStringExtra(EXTRA_TEXT) ?: "OpenWatch debug type $type"
+                                val outcome = runCatching {
+                                    container.watch.pushNotification(type, text)
+                                }.getOrElse { it.message ?: it.javaClass.simpleName }
+                                NotificationInsights.noteResult(
+                                    "com.openwatch.app.debug",
+                                    type,
+                                    text,
+                                    outcome.toString(),
+                                )
+                            }
+                            ACTION_DEBUG_SELECT_FACE -> container.scope.launch {
+                                intent.getStringExtra(EXTRA_CODE)?.let { code ->
+                                    container.watch.selectWatchFace(code)
+                                }
+                            }
                         }
                     }
                 },
                 IntentFilter().apply {
                     addAction(ACTION_DEBUG_REFRESH)
                     addAction(ACTION_DEBUG_DUMP)
+                    addAction(ACTION_DEBUG_NOTIFY_TYPE)
+                    addAction(ACTION_DEBUG_SELECT_FACE)
                 },
                 ContextCompat.RECEIVER_EXPORTED,
             )
@@ -62,6 +82,11 @@ class OpenWatchApplication : Application() {
     companion object {
         const val ACTION_DEBUG_REFRESH = "com.openwatch.app.DEBUG_REFRESH"
         const val ACTION_DEBUG_DUMP = "com.openwatch.app.DEBUG_DUMP"
+        const val ACTION_DEBUG_NOTIFY_TYPE = "com.openwatch.app.DEBUG_NOTIFY_TYPE"
+        const val ACTION_DEBUG_SELECT_FACE = "com.openwatch.app.DEBUG_SELECT_FACE"
+        const val EXTRA_TYPE = "type"
+        const val EXTRA_TEXT = "text"
+        const val EXTRA_CODE = "code"
     }
 }
 

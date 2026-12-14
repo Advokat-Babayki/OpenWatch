@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,9 +72,11 @@ fun DiagnosticsScreen(
     refreshing: Boolean,
     onBack: () -> Unit,
     onRefreshAll: () -> Unit,
+    onTestNotificationType: (Int) -> Unit,
     onExport: () -> Unit,
 ) {
     var advanced by remember { mutableStateOf(false) }
+    var flagsExpanded by remember { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -137,7 +140,7 @@ fun DiagnosticsScreen(
                     ),
                 )
                 InfoRow(
-                    stringResource(R.string.activity_updated),
+                    stringResource(R.string.diagnostics_updated),
                     formatTime(snapshot.activityUpdatedAt),
                 )
                 InfoRow(
@@ -171,6 +174,16 @@ fun DiagnosticsScreen(
                         fontWeight = FontWeight.Medium,
                     )
                     if (advanced) {
+                        TextButton(onClick = { flagsExpanded = !flagsExpanded }) {
+                            Text(
+                                stringResource(
+                                    if (flagsExpanded) R.string.diagnostics_hide_flags
+                                    else R.string.diagnostics_show_flags,
+                                ),
+                            )
+                        }
+                    }
+                    if (advanced && flagsExpanded) {
                         Feature.entries.forEach { feature ->
                             val enabled = feature in features.enabled
                             Row(modifier = Modifier.fillMaxWidth()) {
@@ -200,6 +213,26 @@ fun DiagnosticsScreen(
         }
 
         if (advanced) {
+            item {
+                SectionCard(title = stringResource(R.string.diagnostics_notification_types)) {
+                    Text(
+                        text = stringResource(R.string.diagnostics_notification_types_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(0, 15, 21, 22).forEach { type ->
+                            OutlinedButton(
+                                onClick = { onTestNotificationType(type) },
+                                enabled = connected,
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text(stringResource(R.string.diagnostics_send_type, type))
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 SectionCard(title = stringResource(R.string.diagnostics_gatt)) {
                     if (gatt == null) {

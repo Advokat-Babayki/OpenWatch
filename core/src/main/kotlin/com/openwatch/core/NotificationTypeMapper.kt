@@ -32,17 +32,22 @@ object NotificationTypeMapper {
         }
     }
 
-    fun isSupported(type: NotificationApp): Boolean = type.id in 0..21
+    // Field test 2026-12-14: type 15 (VK), 21 (Telegram) and 22 (OTHER) were displayed.
+    // Type 0 (SMS) was acknowledged but did not appear, so unverified types are not used.
+    fun isSupported(type: NotificationApp): Boolean = type.id in 0..22
 
-    /** Supported type actually sent to the watch; unknown apps use SMS. */
-    fun supportedType(packageName: String): NotificationApp {
-        val mapped = map(packageName)
-        return if (isSupported(mapped)) mapped else NotificationApp.SMS
+    /**
+     * Type actually sent to the watch. Only confirmed display types are used:
+     * Telegram/VK keep their native ids; every other app uses generic OTHER(22)
+     * with its label in the text. This is a delivery policy, not an app whitelist.
+     */
+    fun supportedType(packageName: String): NotificationApp = when (map(packageName)) {
+        NotificationApp.TELEGRAM -> NotificationApp.TELEGRAM
+        NotificationApp.VK -> NotificationApp.VK
+        else -> NotificationApp.OTHER
     }
 
     /** True when the app label should be prepended to the text. */
-    fun needsLabel(packageName: String): Boolean {
-        val mapped = map(packageName)
-        return !isSupported(mapped)
-    }
+    fun needsLabel(packageName: String): Boolean =
+        supportedType(packageName) == NotificationApp.OTHER
 }

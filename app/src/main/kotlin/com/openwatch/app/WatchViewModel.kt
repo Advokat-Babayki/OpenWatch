@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import com.openwatch.core.CommandOutcome
 import com.openwatch.core.ConnectionStatus
 import com.openwatch.core.NotificationApp
+import com.openwatch.core.PrivacyMask
 import com.openwatch.core.ScannedWatch
 import com.openwatch.core.WatchEvent
 import com.openwatch.core.WatchLanguages
@@ -193,11 +194,28 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun testNotification() = launchAction(getApplication<Application>().getString(R.string.msg_notification_sent)) {
-        // SMS is the watch's widest supported type; OTHER(22) is outside its 22 channels.
+        // Field test: type 22 (OTHER) was displayed; type 0 (SMS) was not.
         watch.pushNotification(
-            NotificationApp.SMS.id,
+            NotificationApp.OTHER.id,
             getApplication<Application>().getString(R.string.test_notification_text),
         )
+    }
+
+    fun testNotificationType(type: Int) {
+        val text = "OpenWatch type $type"
+        viewModelScope.launch {
+            val outcome = runCatching { watch.pushNotification(type, text) }
+                .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            val phase = when (outcome) {
+                is CommandOutcome.Data -> "ACK + data"
+                is CommandOutcome.Acked -> "ACK"
+                CommandOutcome.Timeout -> "timeout"
+                CommandOutcome.NotConnected -> "not connected"
+                is CommandOutcome.Failed -> "failed: ${outcome.message}"
+            }
+            NotificationInsights.noteResult("com.openwatch.app.test", type, text, phase)
+            _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.msg_notification_sent)))
+        }
     }
 
     fun selectFace(code: String) = launchAction(
@@ -397,7 +415,7 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
             appendLine("Firmware: ${device?.firmware ?: "unknown"}")
             appendLine("Project: ${device?.project ?: "unknown"}")
             appendLine("Hardware: ${device?.hardware ?: "unknown"}")
-            appendLine("Serial: ${device?.serial ?: "unknown"}")
+            appendLine("Serial: ${PrivacyMask.serial(device?.serial)}")
             appendLine("Battery: ${battery.value?.percent ?: "unknown"}")
             appendLine("MTU: ${watch.mtu.value ?: "unknown"}")
             appendLine("Features: ${featureBlock?.enabled?.joinToString(",") ?: "unknown"}")
@@ -423,9 +441,11 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             appendLine("Logs:")
+            appendLine("Privacy: MAC and serial are masked; notification text is redacted.")
             logs.value.forEach { entry ->
+                val safeHex = PrivacyMask.notificationHex(entry.hex)
                 appendLine(
-                    "${formatter.format(Date(entry.timestamp))} ${entry.direction} ${entry.label} ${entry.hex}",
+                    "${formatter.format(Date(entry.timestamp))} ${entry.direction} ${entry.label} $safeHex",
                 )
             }
             appendLine("App: ${app.packageName}")
@@ -434,9 +454,7 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun maskAddress(address: String?): String {
         if (address == null) return "unknown"
-        val parts = address.split(":")
-        if (parts.size < 6) return "unknown"
-        return "${parts[0]}:${parts[1]}:****:****:${parts[4]}:${parts[5]}"
+        return PrivacyMask.maskMac(address)
     }
 
     private fun launchAction(successText: String, block: suspend () -> CommandOutcome) {

@@ -318,6 +318,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     refreshing = refreshingSnapshot,
                     onBack = { navController.popBackStack() },
                     onRefreshAll = viewModel::refreshAllData,
+                    onTestNotificationType = viewModel::testNotificationType,
                     onExport = exportLogs,
                 )
             }

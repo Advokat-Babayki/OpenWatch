@@ -156,6 +156,7 @@
     <string name="diagnostics_stage_note">Стадии: Android → BLE → ACK → ответ часов → экран часов. ACK не доказывает отображение.</string>
     <string name="diagnostics_connection">Соединение</string>
     <string name="diagnostics_state">Состояние</string>
+    <string name="diagnostics_updated">Обновлено</string>
     <string name="diagnostics_sync">Синхронизация</string>
     <string name="diagnostics_capabilities">Возможности</string>
     <string name="diagnostics_gatt">GATT-инвентарь</string>
@@ -170,8 +171,13 @@
     <string name="diagnostics_no_gatt">GATT-инвентаря ещё нет. Подключитесь к часам.</string>
     <string name="diagnostics_services">Сервисов: %1$d · характеристик: %2$d</string>
     <string name="diagnostics_enabled_flags">Включено %1$d из %2$d</string>
+    <string name="diagnostics_show_flags">Показать все флаги</string>
+    <string name="diagnostics_hide_flags">Скрыть флаги</string>
     <string name="diagnostics_read_all">Прочитать все данные</string>
     <string name="diagnostics_export">Экспорт диагностического отчёта</string>
+    <string name="diagnostics_notification_types">Проверка типов уведомлений</string>
+    <string name="diagnostics_notification_types_hint">Отправляет тестовый кадр выбранного типа; сравните, что появилось на экране. ACK не доказывает отображение.</string>
+    <string name="diagnostics_send_type">Отправить тип %1$d</string>
     <string name="read_all_data">Прочитать все данные</string>
     <string name="reading_data">Чтение…</string>
     <string name="snapshot_empty">Данных ещё нет. Прочитайте все данные при подключении.</string>
