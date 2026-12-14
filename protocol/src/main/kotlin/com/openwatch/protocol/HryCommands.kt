@@ -1,5 +1,6 @@
 package com.openwatch.protocol
 
+import com.openwatch.core.WeatherSpec
 import java.time.LocalDateTime
 
 data class AlarmSpec(
@@ -54,6 +55,29 @@ object HryCommands {
      */
     fun set24Hour(enabled: Boolean): HryFrame =
         HryFrame(Hry.CMD_SETTINGS, Hry.KEY_HOUR_FORMAT, byteArrayOf(if (enabled) 0 else 1))
+
+    /**
+     * 02/1D weather payload:
+     * year hi, year lo, month, day, 0, code, min temp, max temp,
+     * city byte length, city UTF-8 (max 50), current temp.
+     * Temperatures are signed bytes.
+     */
+    fun weather(spec: WeatherSpec): HryFrame {
+        val cityBytes = truncateUtf8(spec.city, 50)
+        val payload = ByteArray(9 + cityBytes.size + 1)
+        payload[0] = (spec.year ushr 8).toByte()
+        payload[1] = spec.year.toByte()
+        payload[2] = spec.month.toByte()
+        payload[3] = spec.day.toByte()
+        payload[4] = 0
+        payload[5] = spec.code.toByte()
+        payload[6] = spec.minTemp.coerceIn(-128, 127).toByte()
+        payload[7] = spec.maxTemp.coerceIn(-128, 127).toByte()
+        payload[8] = cityBytes.size.toByte()
+        cityBytes.copyInto(payload, 9)
+        payload[9 + cityBytes.size] = spec.currentTemp.coerceIn(-128, 127).toByte()
+        return HryFrame(Hry.CMD_SETTINGS, Hry.KEY_WEATHER, payload)
+    }
 
     fun setStepGoal(steps: Int): HryFrame {
         val v = steps.coerceIn(0, 0x7FFFFFFF)

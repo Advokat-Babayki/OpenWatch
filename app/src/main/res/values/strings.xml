@@ -53,7 +53,7 @@
     <string name="no_features">The watch does not report a capability block.</string>
     <string name="no_faces">The watch does not report a watch-face list.</string>
     <string name="feature_count">%1$d of %2$d flags enabled</string>
-    <string name="privacy_note">All data stays on this phone. OpenWatch has no cloud, telemetry or ads.</string>
+    <string name="privacy_note">Health data stays on this phone. Weather uses Open-Meteo and sends only the city name; there is no account, telemetry or advertising.</string>
     <string name="not_connected_actions">Connect the watch to use actions.</string>
 
     <string name="device_info">Device information</string>
@@ -94,7 +94,7 @@
     <string name="forward_notifications">Forward notifications</string>
     <string name="apps_title">Applications</string>
     <string name="apps_empty">Applications will appear here after they post a notification and access is granted.</string>
-    <string name="apps_hint">Disable the apps you do not want to forward. All others are forwarded.</string>
+    <string name="apps_hint">Installed apps with a launcher are shown. Disable the apps you do not want to forward; all others are forwarded.</string>
     <string name="test_notification_hint">Send a test message to the watch using the current connection.</string>
     <string name="notification_access_required">Grant notification access first.</string>
 
@@ -106,16 +106,39 @@
     <string name="waiting_data">Waiting for data…</string>
     <string name="raw_payload">Raw payload</string>
     <string name="activity">Activity</string>
-    <string name="activity_hint">Requests the daily activity stream. The payload format is still under research.</string>
+    <string name="activity_hint">Watch data: hourly steps, distance in metres, energy in calories. OpenWatch shows kilometres and kilocalories; the raw table below keeps both representations.</string>
     <string name="steps">Steps</string>
     <string name="distance">Distance</string>
     <string name="calories">Calories</string>
     <string name="activity_for_date">Activity for %1$s</string>
+    <string name="activity_updated">Updated %1$s</string>
+    <string name="activity_compare">Raw data vs OpenWatch</string>
+    <string name="metric">Metric</string>
+    <string name="raw_value">Raw</string>
+    <string name="app_value">In app</string>
+    <string name="kilometers">km</string>
+    <string name="kilocalories">kcal</string>
+    <string name="meters">m</string>
+    <string name="calories_unit">cal</string>
+    <string name="weather_title">Weather</string>
+    <string name="weather_city">City</string>
+    <string name="weather_city_hint">For example: Moscow</string>
+    <string name="weather_send">Send weather</string>
+    <string name="weather_source_hint">Open-Meteo, no API key. Only the city, temperature and weather code are sent to the watch. The city name is sent to the weather service; no account or device id.</string>
+    <string name="weather_last_sync">Last sent: %1$s</string>
+    <string name="weather_never">Not sent yet</string>
+    <string name="weather_sent">Weather sent: %1$s</string>
+    <string name="weather_error">Weather error: %1$s</string>
+    <string name="weather_city_required">Enter a city</string>
+    <string name="weather_not_connected">The watch is not connected</string>
+    <string name="weather_ack_note">ACK confirms the BLE send, not that the watch display changed. Check the watch face.</string>
     <string name="activity_empty_slots">No nonzero hourly slots.</string>
     <string name="msg_activity_requested">Activity request sent; waiting for the stream</string>
     <string name="sleep">Sleep</string>
     <string name="spo2">SpO2</string>
     <string name="not_confirmed">Not confirmed</string>
+    <string name="sleep_spo2_not_confirmed">Sleep and SpO2 are not confirmed.</string>
+    <string name="activity_unit_note">Raw units are metres and calories; the watch screen may round the converted km/kcal differently.</string>
 
     <string name="settings_connection">Connection</string>
     <string name="auto_connect">Connect automatically</string>

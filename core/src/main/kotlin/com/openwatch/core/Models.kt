@@ -201,6 +201,7 @@ interface WatchDevice {
     suspend fun readFeatures(): CommandOutcome
     suspend fun readWatchFaces(): CommandOutcome
     suspend fun pushNotification(appType: Int, text: String): CommandOutcome
+    suspend fun pushWeather(spec: WeatherSpec): CommandOutcome = CommandOutcome.NotConnected
     suspend fun pushCall(active: Boolean, caller: String): CommandOutcome
     suspend fun setLanguage(code: Int): CommandOutcome
     suspend fun set24Hour(enabled: Boolean): CommandOutcome

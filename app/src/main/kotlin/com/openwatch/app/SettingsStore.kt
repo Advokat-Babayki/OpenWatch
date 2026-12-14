@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -25,6 +26,8 @@ data class AppSettings(
     val languageCode: Int = 33,
     val use24Hour: Boolean = true,
     val stepGoal: Int = 8000,
+    val weatherCity: String = "",
+    val weatherLastSync: Long = 0L,
 )
 
 class SettingsStore(context: Context, scope: CoroutineScope) {
@@ -37,6 +40,8 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val LANGUAGE_CODE = intPreferencesKey("language_code")
         val USE_24_HOUR = booleanPreferencesKey("use_24_hour")
         val STEP_GOAL = intPreferencesKey("step_goal")
+        val WEATHER_CITY = stringPreferencesKey("weather_city")
+        val WEATHER_LAST_SYNC = longPreferencesKey("weather_last_sync")
     }
 
     private val dataStore = context.dataStore
@@ -51,6 +56,8 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             languageCode = preferences[Keys.LANGUAGE_CODE] ?: 33,
             use24Hour = preferences[Keys.USE_24_HOUR] ?: true,
             stepGoal = preferences[Keys.STEP_GOAL] ?: 8000,
+            weatherCity = preferences[Keys.WEATHER_CITY] ?: "",
+            weatherLastSync = preferences[Keys.WEATHER_LAST_SYNC] ?: 0L,
         )
     }
 
@@ -91,5 +98,13 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
 
     suspend fun setStepGoal(goal: Int) {
         dataStore.edit { it[Keys.STEP_GOAL] = goal }
+    }
+
+    suspend fun setWeatherCity(city: String) {
+        dataStore.edit { it[Keys.WEATHER_CITY] = city }
+    }
+
+    suspend fun setWeatherLastSync(timestamp: Long) {
+        dataStore.edit { it[Keys.WEATHER_LAST_SYNC] = timestamp }
     }
 }

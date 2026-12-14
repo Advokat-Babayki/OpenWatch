@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
+import com.openwatch.core.ActivityDay
 import com.openwatch.core.BatteryState
 import com.openwatch.core.CommandOutcome
 import com.openwatch.core.ConnectionState
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -53,6 +55,7 @@ class WatchConnectionManager(
     private val scope: CoroutineScope,
 ) : WatchDevice, AutoCloseable {
     private val reconnectPolicy = ReconnectPolicy()
+    private var activityRefreshJob: Job? = null
 
     private val appContext = context.applicationContext
 
@@ -178,15 +181,7 @@ class WatchConnectionManager(
                 _events.tryEmit(HryParsers.event(frame))
                 when {
                     frame.command == Hry.CMD_ACTIVITY && frame.key == 0x02 -> {
-                        HryParsers.activity(frame.payload)?.let { day ->
-                            _snapshot.update { snap ->
-                                snap.copy(
-                                    activity = day,
-                                    rawResults = snap.rawResults + ("activity" to Hry.hex(frame.payload)),
-                                    updatedAt = System.currentTimeMillis(),
-                                )
-                            }
-                        }
+                        HryParsers.activity(frame.payload)?.let { day -> applyActivity(day) }
                         scope.launch { currentSession.acknowledge(frame.command, frame.key) }
                     }
                     frame.command == Hry.CMD_ACTIVITY && frame.key == 0x08 -> {
@@ -217,6 +212,7 @@ class WatchConnectionManager(
             }
             reconnectAttempt = 0
             setState(ConnectionStatus.READY, name = name, address = address)
+            startActivityRefreshLoop()
             scope.launch { handshake() }
         } catch (error: Exception) {
             if (currentGeneration != generation) return
@@ -243,6 +239,30 @@ class WatchConnectionManager(
         readFeatures()
         readDeviceInfo()
         readWatchFaces()
+        scope.launch { requestActivity() }
+    }
+
+    private fun startActivityRefreshLoop() {
+        activityRefreshJob?.cancel()
+        activityRefreshJob = scope.launch {
+            while (isActive) {
+                delay(5 * 60_000L)
+                if (_state.value.status == ConnectionStatus.READY) {
+                    requestActivity()
+                }
+            }
+        }
+    }
+
+    private fun applyActivity(day: ActivityDay) {
+        _snapshot.update { snap ->
+            snap.copy(
+                activity = day,
+                activityUpdatedAt = System.currentTimeMillis(),
+                rawResults = snap.rawResults + ("activity" to day.rawHex),
+                updatedAt = System.currentTimeMillis(),
+            )
+        }
     }
 
     private fun onTransportEvent(currentGeneration: Int, event: TransportEvent) {
@@ -318,6 +338,8 @@ class WatchConnectionManager(
     }
 
     private fun teardown() {
+        activityRefreshJob?.cancel()
+        activityRefreshJob = null
         collectors.forEach { it.cancel() }
         collectors.clear()
         val currentSession = session
@@ -477,11 +499,11 @@ class WatchConnectionManager(
         }
         val activity = query("activity", HryCommands.queryTodayActivity())
         if (activity is CommandOutcome.Data) {
-            HryParsers.activity(activity.payload)?.let { snap = snap.copy(activity = it) }
+            HryParsers.activity(activity.payload)?.let { applyActivity(it) }
         } else if (alive) {
             val stream = query("activity-stream", HryCommands.startActivitySync(), timeoutMs = 4_000)
             if (stream is CommandOutcome.Data) {
-                HryParsers.activity(stream.payload)?.let { snap = snap.copy(activity = it) }
+                HryParsers.activity(stream.payload)?.let { applyActivity(it) }
             }
         }
         val faces = query("faces", HryCommands.queryWatchFaces())
@@ -528,7 +550,8 @@ class WatchConnectionManager(
             current.copy(
                 settings = snap.settings ?: current.settings,
                 alarms = snap.alarms ?: current.alarms,
-                activity = snap.activity ?: current.activity,
+                // Never overwrite a newer 05/02 from the collector with the sweep's local copy.
+                activity = current.activity,
                 water = snap.water ?: current.water,
                 faces = snap.faces ?: current.faces,
                 notifications = snap.notifications ?: current.notifications,
@@ -608,6 +631,9 @@ class WatchConnectionManager(
     override suspend fun pushNotification(appType: Int, text: String): CommandOutcome =
         sessionOrNull()?.execute(HryCommands.notification(appType, text)) ?: CommandOutcome.NotConnected
 
+    override suspend fun pushWeather(spec: com.openwatch.core.WeatherSpec): CommandOutcome =
+        sessionOrNull()?.execute(HryCommands.weather(spec)) ?: CommandOutcome.NotConnected
+
     override suspend fun pushCall(active: Boolean, caller: String): CommandOutcome =
         sessionOrNull()?.execute(HryCommands.incomingCall(active, caller)) ?: CommandOutcome.NotConnected
 
@@ -647,8 +673,15 @@ class WatchConnectionManager(
     override suspend fun requestActivity(): CommandOutcome {
         val session = sessionOrNull() ?: return CommandOutcome.NotConnected
         val today = session.execute(HryCommands.queryTodayActivity(), expectData = true, timeoutMs = 4_000)
-        if (today is CommandOutcome.Data) return today
-        return session.execute(HryCommands.startActivitySync(), expectData = true, timeoutMs = 8_000)
+        if (today is CommandOutcome.Data) {
+            HryParsers.activity(today.payload)?.let { applyActivity(it) }
+            return today
+        }
+        val stream = session.execute(HryCommands.startActivitySync(), expectData = true, timeoutMs = 8_000)
+        if (stream is CommandOutcome.Data) {
+            HryParsers.activity(stream.payload)?.let { applyActivity(it) }
+        }
+        return stream
     }
 
     private suspend fun refreshSettings(session: HrySession) {

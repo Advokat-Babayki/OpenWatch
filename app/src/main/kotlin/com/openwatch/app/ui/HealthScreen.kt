@@ -33,6 +33,10 @@ import com.openwatch.core.ActivityDay
 import com.openwatch.core.BatteryState
 import com.openwatch.core.ConnectionState
 import com.openwatch.core.ConnectionStatus
+import com.openwatch.core.formatKilocalories
+import com.openwatch.core.formatKilometers
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
 fun HealthScreen(
@@ -42,6 +46,7 @@ fun HealthScreen(
     heartRaw: String?,
     heartBpm: Int?,
     activity: ActivityDay?,
+    activityUpdatedAt: Long?,
     activityRaw: String?,
     onStartHeart: () -> Unit,
     onStopHeart: () -> Unit,
@@ -120,10 +125,7 @@ fun HealthScreen(
         }
 
         item {
-            SectionCard(
-                title = stringResource(R.string.activity),
-                trailing = { ExperimentalBadge() },
-            ) {
+            SectionCard(title = stringResource(R.string.activity)) {
                 Text(
                     text = stringResource(R.string.activity_hint),
                     style = MaterialTheme.typography.bodySmall,
@@ -135,9 +137,9 @@ fun HealthScreen(
                     Text(stringResource(R.string.activity_sync))
                 }
                 if (activity != null) {
-                    val totalSteps = activity.hours.sumOf { it.steps }
-                    val totalDistance = activity.hours.sumOf { it.distanceRaw }
-                    val totalCalories = activity.hours.sumOf { it.caloriesRaw }
+                    val totalSteps = activity.totalSteps
+                    val totalDistance = activity.totalDistanceMeters
+                    val totalCalories = activity.totalCalories
                     Text(
                         text = stringResource(
                             R.string.activity_for_date,
@@ -146,11 +148,59 @@ fun HealthScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    activityUpdatedAt?.let { updated ->
+                        Text(
+                            text = stringResource(
+                                R.string.activity_updated,
+                                DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(updated)),
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatTile(stringResource(R.string.steps), totalSteps.toString(), Modifier.weight(1f))
-                        StatTile(stringResource(R.string.distance), totalDistance.toString(), Modifier.weight(1f))
-                        StatTile(stringResource(R.string.calories), totalCalories.toString(), Modifier.weight(1f))
+                        StatTile(
+                            stringResource(R.string.distance),
+                            "${formatKilometers(totalDistance)} ${stringResource(R.string.kilometers)}",
+                            Modifier.weight(1f),
+                        )
+                        StatTile(
+                            stringResource(R.string.calories),
+                            "${formatKilocalories(totalCalories)} ${stringResource(R.string.kilocalories)}",
+                            Modifier.weight(1f),
+                        )
                     }
+                    Text(
+                        text = stringResource(R.string.activity_compare),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.metric), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.raw_value), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.app_value), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                    }
+                    MetricRow(
+                        stringResource(R.string.steps),
+                        totalSteps.toString(),
+                        totalSteps.toString(),
+                    )
+                    MetricRow(
+                        stringResource(R.string.distance),
+                        "$totalDistance ${stringResource(R.string.meters)}",
+                        "${formatKilometers(totalDistance)} ${stringResource(R.string.kilometers)}",
+                    )
+                    MetricRow(
+                        stringResource(R.string.calories),
+                        "$totalCalories ${stringResource(R.string.calories_unit)}",
+                        "${formatKilocalories(totalCalories)} ${stringResource(R.string.kilocalories)}",
+                    )
+                    Text(
+                        text = stringResource(R.string.activity_unit_note),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     val nonZero = activity.hours.filter { it.steps > 0 || it.distanceRaw > 0 || it.caloriesRaw > 0 }
                     if (nonZero.isEmpty()) {
                         Text(
@@ -166,7 +216,10 @@ fun HealthScreen(
                             ) {
                                 Text("%02d:00".format(hour.hour), style = MaterialTheme.typography.bodySmall)
                                 Text(
-                                    "${hour.steps} · ${hour.distanceRaw} · ${hour.caloriesRaw}",
+                                    "${hour.steps} · ${formatKilometers(hour.distanceRaw)} " +
+                                        "${stringResource(R.string.kilometers)} · " +
+                                        "${formatKilocalories(hour.caloriesRaw)} " +
+                                        stringResource(R.string.kilocalories),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -190,7 +243,7 @@ fun HealthScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatTile(
                         label = stringResource(R.string.steps),
-                        value = "—",
+                        value = activity?.totalSteps?.toString() ?: "—",
                         modifier = Modifier.weight(1f),
                     )
                     StatTile(
@@ -205,7 +258,7 @@ fun HealthScreen(
                     )
                 }
                 Text(
-                    text = stringResource(R.string.not_confirmed),
+                    text = stringResource(R.string.sleep_spo2_not_confirmed),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -237,6 +290,15 @@ private fun ExperimentalBadge() {
             style = MaterialTheme.typography.labelSmall,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
+    }
+}
+
+@Composable
+private fun MetricRow(label: String, raw: String, app: String) {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+        Text(raw, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+        Text(app, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
     }
 }
 

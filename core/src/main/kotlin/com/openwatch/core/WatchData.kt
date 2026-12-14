@@ -78,13 +78,37 @@ data class ActivityHour(
     val caloriesRaw: Long,
 )
 
-/** 194-byte 05/02 block: date + 24 hourly slots (steps u16, distance u16, calories u32). */
+/**
+ * 194-byte 05/02 block: date + 24 hourly slots.
+ *
+ * Live capture 2026-12-14: 4282 steps, 2826 raw distance, 108518 raw calories.
+ * The watch's physical step count matches the sum, so these are hourly increments.
+ * Raw distance is metres (2826 -> 2.826 km at 4282 steps); raw calories are
+ * small calories (108518 -> 108.518 kcal). Both units still need a visual check
+ * against the watch screen.
+ */
 data class ActivityDay(
     val rawHex: String,
     val year: Int,
     val month: Int,
     val day: Int,
     val hours: List<ActivityHour>,
+) {
+    val totalSteps: Int get() = hours.sumOf { it.steps }
+    val totalDistanceMeters: Int get() = hours.sumOf { it.distanceRaw }
+    val totalCalories: Long get() = hours.sumOf { it.caloriesRaw }
+}
+
+/** Exact 02/1D payload fields; the watch stores one current day. */
+data class WeatherSpec(
+    val year: Int,
+    val month: Int,
+    val day: Int,
+    val code: Int,
+    val minTemp: Int,
+    val maxTemp: Int,
+    val currentTemp: Int,
+    val city: String,
 )
 
 data class HeartRateSample(
@@ -155,6 +179,8 @@ data class WatchSnapshot(
     val productIdentity: ProductIdentityInfo? = null,
     val rawResults: Map<String, String> = emptyMap(),
     val updatedAt: Long = 0L,
+    /** Time of the last 05/02 activity frame, not the time of the last generic query. */
+    val activityUpdatedAt: Long? = null,
 )
 
 data class QueryResult(

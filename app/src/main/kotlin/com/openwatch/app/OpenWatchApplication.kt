@@ -69,6 +69,7 @@ class AppContainer(application: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings = SettingsStore(application, scope)
     val watch = com.openwatch.bluetooth.WatchConnectionManager(application, scope)
+    val weather = WeatherSyncManager(application, scope, settings, watch)
     val scanner = com.openwatch.bluetooth.WatchScanner(application)
 
     private val _logs = MutableStateFlow<List<LogEntry>>(emptyList())

@@ -16,14 +16,18 @@ import com.openwatch.core.WatchEvent
 import com.openwatch.core.WatchLanguages
 import com.openwatch.protocol.Hry
 import com.openwatch.protocol.HryParsers
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -44,7 +48,10 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
     val lastSyncAt = watch.lastSyncAt
     val logs = container.logs
     val settings = appSettings.settings
-    val seenApps = NotificationInsights.apps
+    private val _installedApps = MutableStateFlow<Map<String, String>>(emptyMap())
+    val apps = combine(_installedApps, NotificationInsights.apps) { installed, seen -> installed + seen }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    val weatherStatus = container.weather.status
 
     private val _scanResults = MutableStateFlow<List<ScannedWatch>>(emptyList())
     val scanResults: StateFlow<List<ScannedWatch>> = _scanResults.asStateFlow()
@@ -75,6 +82,9 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
     private var ringtone: Ringtone? = null
 
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            _installedApps.value = loadInstalledApps()
+        }
         viewModelScope.launch {
             watch.events.collect { event ->
                 when (event) {
@@ -180,8 +190,9 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun testNotification() = launchAction(getApplication<Application>().getString(R.string.msg_notification_sent)) {
+        // SMS is the watch's widest supported type; OTHER(22) is outside its 22 channels.
         watch.pushNotification(
-            NotificationApp.OTHER.id,
+            NotificationApp.SMS.id,
             getApplication<Application>().getString(R.string.test_notification_text),
         )
     }
@@ -330,9 +341,25 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { appSettings.setNotificationsEnabled(enabled) }
     }
 
+    private fun loadInstalledApps(): Map<String, String> {
+        val application = getApplication<Application>()
+        val pm = application.packageManager
+        return pm.getInstalledApplications(0)
+            .asSequence()
+            .filter { it.packageName != application.packageName }
+            .filter { pm.getLaunchIntentForPackage(it.packageName) != null }
+            .map { it.packageName to pm.getApplicationLabel(it).toString() }
+            .sortedBy { it.second.lowercase() }
+            .toMap()
+    }
+
     fun setPackageEnabled(packageName: String, enabled: Boolean) {
         viewModelScope.launch { appSettings.setPackageEnabled(packageName, enabled) }
     }
+
+    fun setWeatherCity(city: String) = container.weather.saveCity(city)
+
+    fun syncWeather(city: String) = container.weather.syncNow(city)
 
     fun clearLogs() {
         container.clearLogs()

@@ -3,7 +3,9 @@ package com.openwatch.app
 import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import com.openwatch.core.NotificationApp
+import androidx.core.app.NotificationCompat
+import com.openwatch.core.NotificationText
+import com.openwatch.core.NotificationTypeMapper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,6 +28,7 @@ object NotificationInsights {
 class NotificationForwarder : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val recent = mutableMapOf<String, Long>()
+    private val lastBodies = mutableMapOf<String, String>()
     private val activeCalls = mutableSetOf<String>()
 
     private val container: AppContainer
@@ -47,31 +50,36 @@ class NotificationForwarder : NotificationListenerService() {
         if (!settings.notificationsEnabled) return
         if (packageName in settings.disabledPackages) return
 
-        val title = notification.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-        val text = notification.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
-        val body = when {
-            title.isNotBlank() && text.isNotBlank() -> "$title: $text"
-            text.isNotBlank() -> text
-            else -> title
-        }
-        if (body.isBlank()) return
-
         val isCall = notification.category == Notification.CATEGORY_CALL
         val key = sbn.key ?: packageName
         val now = System.currentTimeMillis()
         if (isCall) {
             if (key in activeCalls) return
             activeCalls += key
-            sendCall(true, title.ifBlank { body })
+            sendCall(true, extractContent(notification))
             return
         }
+        // Music players, navigation and foreground services must not become permanent watch spam.
+        if (notification.flags and Notification.FLAG_ONGOING_EVENT != 0) return
+
+        var body = extractContent(notification)
+        if (body.isBlank()) return
+        if (NotificationTypeMapper.needsLabel(packageName)) {
+            body = "$label: $body"
+        }
+
+        val lastBody = lastBodies[key]
+        if (lastBody == body) return
         val last = recent[key]
         if (last != null && now - last < 3_000) return
         recent[key] = now
+        lastBodies[key] = body
         if (recent.size > 100) {
             recent.entries.removeIf { now - it.value > 60_000 }
+            lastBodies.keys.retainAll(recent.keys)
         }
-        sendNotification(NotificationForwarder.appType(packageName), body)
+
+        sendNotification(NotificationTypeMapper.supportedType(packageName), body)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
@@ -79,11 +87,29 @@ class NotificationForwarder : NotificationListenerService() {
         if (activeCalls.remove(key)) sendCall(false, "")
     }
 
-    private fun sendNotification(appType: NotificationApp, text: String) {
+    private fun extractContent(notification: Notification): String {
+        val extras = notification.extras
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val bigText = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
+        val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+            ?.joinToString("\n") { it.toString() }
+            .orEmpty()
+        val messaging = runCatching {
+            NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
+        }.getOrNull()
+        val lastMessage = messaging?.messages?.lastOrNull()
+        val sender = lastMessage?.person?.name?.toString().orEmpty()
+        val messageText = lastMessage?.text?.toString().orEmpty()
+        val body = NotificationText.body(messageText, sender, bigText, text, lines)
+        return NotificationText.titleAndBody(title, body)
+    }
+
+    private fun sendNotification(type: com.openwatch.core.NotificationApp, text: String) {
         val watch = container.watch
         if (watch.state.value.status != com.openwatch.core.ConnectionStatus.READY) return
         scope.launch {
-            runCatching { watch.pushNotification(appType.id, text) }
+            runCatching { watch.pushNotification(type.id, text) }
         }
     }
 
@@ -98,31 +124,5 @@ class NotificationForwarder : NotificationListenerService() {
     override fun onDestroy() {
         scope.cancel()
         super.onDestroy()
-    }
-
-    companion object {
-        fun appType(packageName: String): NotificationApp {
-            val pkg = packageName.lowercase()
-            return when {
-                pkg.contains("messaging") || pkg.contains("mms") || pkg.contains("sms") -> NotificationApp.SMS
-                pkg.contains("whatsapp") -> NotificationApp.WHATSAPP
-                pkg.contains("telegram") -> NotificationApp.TELEGRAM
-                pkg.contains("vkontakte") || pkg == "com.vk.android" -> NotificationApp.VK
-                pkg.contains("instagram") -> NotificationApp.INSTAGRAM
-                pkg.contains("facebook.orca") || pkg.contains("messenger") -> NotificationApp.MESSENGER
-                pkg.contains("facebook") -> NotificationApp.FACEBOOK
-                pkg.contains("twitter") -> NotificationApp.TWITTER
-                pkg.contains("viber") -> NotificationApp.VIBER
-                pkg.contains("snapchat") -> NotificationApp.SNAPCHAT
-                pkg.contains("linkedin") -> NotificationApp.LINKEDIN
-                pkg.contains("teams") -> NotificationApp.TEAMS
-                pkg.contains("outlook") -> NotificationApp.OUTLOOK
-                pkg.contains("line") -> NotificationApp.LINE
-                pkg.contains("skype") -> NotificationApp.SKYPE
-                pkg.contains("kakao") -> NotificationApp.KAKAO
-                pkg.contains("wechat") || pkg.contains("tencent.mm") -> NotificationApp.WECHAT
-                else -> NotificationApp.OTHER
-            }
-        }
     }
 }

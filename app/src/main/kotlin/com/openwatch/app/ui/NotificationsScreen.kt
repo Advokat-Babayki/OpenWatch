@@ -1,5 +1,6 @@
 package com.openwatch.app.ui
 
+import android.widget.ImageView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,9 +26,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.openwatch.app.AppSettings
 import com.openwatch.app.R
 
@@ -42,6 +45,7 @@ fun NotificationsScreen(
     onOpenListener: () -> Unit,
     onTest: () -> Unit,
 ) {
+    val context = LocalContext.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -120,6 +124,25 @@ fun NotificationsScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         apps.entries.sortedBy { it.value.lowercase() }.forEach { (packageName, label) ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                AndroidView(
+                                    factory = { ctx ->
+                                        ImageView(ctx).apply {
+                                            scaleType = ImageView.ScaleType.CENTER_INSIDE
+                                            setImageDrawable(
+                                                runCatching { ctx.packageManager.getApplicationIcon(packageName) }
+                                                    .getOrNull(),
+                                            )
+                                        }
+                                    },
+                                    update = { view ->
+                                        view.setImageDrawable(
+                                            runCatching { context.packageManager.getApplicationIcon(packageName) }
+                                                .getOrNull(),
+                                        )
+                                    },
+                                    modifier = Modifier.size(34.dp),
+                                )
+                                Spacer(Modifier.width(10.dp))
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         text = label,

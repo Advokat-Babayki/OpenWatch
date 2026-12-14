@@ -71,7 +71,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
     val refreshingSnapshot by viewModel.refreshingSnapshot.collectAsStateWithLifecycle()
     val lastSyncAt by viewModel.lastSyncAt.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val seenApps by viewModel.seenApps.collectAsStateWithLifecycle()
+    val installedApps by viewModel.apps.collectAsStateWithLifecycle()
     val logs by viewModel.logs.collectAsStateWithLifecycle()
     val scanResults by viewModel.scanResults.collectAsStateWithLifecycle()
     val scanning by viewModel.scanning.collectAsStateWithLifecycle()
@@ -79,6 +79,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
     val heartRaw by viewModel.lastHeartRateRaw.collectAsStateWithLifecycle()
     val heartBpm by viewModel.heartRateBpm.collectAsStateWithLifecycle()
     val activityRaw by viewModel.lastActivityRaw.collectAsStateWithLifecycle()
+    val weatherStatus by viewModel.weatherStatus.collectAsStateWithLifecycle()
 
     var showScan by remember { mutableStateOf(false) }
     var listenerEnabled by remember { mutableStateOf(false) }
@@ -250,7 +251,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
             composable("notifications") {
                 NotificationsScreen(
                     settings = settings,
-                    apps = seenApps,
+                    apps = installedApps,
                     listenerEnabled = listenerEnabled,
                     connected = connected,
                     onToggleNotifications = viewModel::setNotificationsEnabled,
@@ -267,6 +268,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     heartRaw = heartRaw,
                     heartBpm = heartBpm,
                     activity = snapshot.activity,
+                    activityUpdatedAt = snapshot.activityUpdatedAt,
                     activityRaw = activityRaw,
                     onStartHeart = viewModel::startHeartRate,
                     onStopHeart = viewModel::stopHeartRate,
@@ -287,6 +289,8 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     on24Hour = viewModel::apply24Hour,
                     onStepGoal = viewModel::applyStepGoal,
                     onWaterEnabled = viewModel::setWaterEnabled,
+                    weatherStatus = weatherStatus,
+                    onSyncWeather = viewModel::syncWeather,
                     onDisconnect = viewModel::disconnect,
                     onClearLogs = viewModel::clearLogs,
                     onExport = exportLogs,

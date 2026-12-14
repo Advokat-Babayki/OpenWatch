@@ -49,9 +49,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.openwatch.app.AppSettings
 import com.openwatch.app.R
+import com.openwatch.app.WeatherStatus
 import com.openwatch.core.LogEntry
 import com.openwatch.core.WatchLanguages
 import com.openwatch.core.WatchSnapshot
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
 fun SettingsScreen(
@@ -67,6 +70,8 @@ fun SettingsScreen(
     on24Hour: (Boolean) -> Unit,
     onStepGoal: (Int) -> Unit,
     onWaterEnabled: (Boolean) -> Unit,
+    weatherStatus: WeatherStatus,
+    onSyncWeather: (String) -> Unit,
     onDisconnect: () -> Unit,
     onClearLogs: () -> Unit,
     onExport: () -> Unit,
@@ -75,6 +80,7 @@ fun SettingsScreen(
     var logsExpanded by remember { mutableStateOf(false) }
     var snapshotExpanded by remember { mutableStateOf(false) }
     var goalText by remember(settings.stepGoal) { mutableStateOf(settings.stepGoal.toString()) }
+    var cityText by remember(settings.weatherCity) { mutableStateOf(settings.weatherCity) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -229,6 +235,62 @@ fun SettingsScreen(
                 )
                 Text(
                     text = stringResource(R.string.watch_settings_verified),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
+        }
+
+        item {
+            SectionCard(title = stringResource(R.string.weather_title)) {
+                OutlinedTextField(
+                    value = cityText,
+                    onValueChange = { cityText = it },
+                    label = { Text(stringResource(R.string.weather_city)) },
+                    placeholder = { Text(stringResource(R.string.weather_city_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Button(
+                        onClick = { onSyncWeather(cityText) },
+                        enabled = connected && cityText.isNotBlank() && !weatherStatus.syncing,
+                    ) {
+                        if (weatherStatus.syncing) {
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(stringResource(R.string.weather_send))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = if (settings.weatherLastSync > 0) {
+                            stringResource(
+                                R.string.weather_last_sync,
+                                DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                                    .format(Date(settings.weatherLastSync)),
+                            )
+                        } else {
+                            stringResource(R.string.weather_never)
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                weatherStatus.message?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.weather_source_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+                Text(
+                    text = stringResource(R.string.weather_ack_note),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.tertiary,
                 )

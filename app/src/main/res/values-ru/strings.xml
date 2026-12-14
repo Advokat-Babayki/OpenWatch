@@ -53,7 +53,7 @@
     <string name="no_features">Часы не сообщают блок возможностей.</string>
     <string name="no_faces">Часы не сообщают список циферблатов.</string>
     <string name="feature_count">Включено флагов: %1$d из %2$d</string>
-    <string name="privacy_note">Все данные остаются на этом телефоне. В OpenWatch нет облака, телеметрии и рекламы.</string>
+    <string name="privacy_note">Данные здоровья остаются на телефоне. Погода использует Open-Meteo и передаёт только название города; аккаунта, телеметрии и рекламы нет.</string>
     <string name="not_connected_actions">Подключите часы, чтобы использовать действия.</string>
 
     <string name="device_info">Информация об устройстве</string>
@@ -94,7 +94,7 @@
     <string name="forward_notifications">Пересылать уведомления</string>
     <string name="apps_title">Приложения</string>
     <string name="apps_empty">Приложения появятся здесь после того, как отправят уведомление, а доступ будет разрешён.</string>
-    <string name="apps_hint">Отключите приложения, уведомления которых не нужны на часах. Остальные пересылаются.</string>
+    <string name="apps_hint">Показаны установленные приложения с запуском. Отключите те, чьи уведомления не нужны на часах; остальные пересылаются.</string>
     <string name="test_notification_hint">Отправить тестовое сообщение на часы через текущее соединение.</string>
     <string name="notification_access_required">Сначала разрешите доступ к уведомлениям.</string>
 
@@ -106,16 +106,39 @@
     <string name="waiting_data">Ожидание данных…</string>
     <string name="raw_payload">Сырые данные</string>
     <string name="activity">Активность</string>
-    <string name="activity_hint">Запрашивает дневной поток активности. Формат данных ещё исследуется.</string>
+    <string name="activity_hint">Данные часов: шаги по часам, дистанция в метрах, энергия в калориях. OpenWatch показывает километры и килокалории; в таблице ниже сохранены оба представления.</string>
     <string name="steps">Шаги</string>
     <string name="distance">Дистанция</string>
     <string name="calories">Калории</string>
     <string name="activity_for_date">Активность за %1$s</string>
+    <string name="activity_updated">Обновлено %1$s</string>
+    <string name="activity_compare">Сырые данные и OpenWatch</string>
+    <string name="metric">Показатель</string>
+    <string name="raw_value">Сырое</string>
+    <string name="app_value">В приложении</string>
+    <string name="kilometers">км</string>
+    <string name="kilocalories">ккал</string>
+    <string name="meters">м</string>
+    <string name="calories_unit">кал</string>
+    <string name="weather_title">Погода</string>
+    <string name="weather_city">Город</string>
+    <string name="weather_city_hint">Например: Москва</string>
+    <string name="weather_send">Отправить погоду</string>
+    <string name="weather_source_hint">Open-Meteo, без ключа. На часы уходят только город, температура и код погоды. Название города отправляется в сервис погоды; аккаунт и id устройства не передаются.</string>
+    <string name="weather_last_sync">Последняя отправка: %1$s</string>
+    <string name="weather_never">Ещё не отправлялась</string>
+    <string name="weather_sent">Погода отправлена: %1$s</string>
+    <string name="weather_error">Ошибка погоды: %1$s</string>
+    <string name="weather_city_required">Укажите город</string>
+    <string name="weather_not_connected">Часы не подключены</string>
+    <string name="weather_ack_note">ACK подтверждает отправку по BLE, но не изменение на экране часов. Проверьте циферблат.</string>
     <string name="activity_empty_slots">Нет ненулевых часовых слотов.</string>
     <string name="msg_activity_requested">Запрос активности отправлен; ждём поток</string>
     <string name="sleep">Сон</string>
     <string name="spo2">SpO2</string>
     <string name="not_confirmed">Не подтверждено</string>
+    <string name="sleep_spo2_not_confirmed">Сон и SpO2 не подтверждены.</string>
+    <string name="activity_unit_note">Сырые единицы — метры и калории; округление км/ккал на экране часов может отличаться.</string>
 
     <string name="settings_connection">Соединение</string>
     <string name="auto_connect">Подключаться автоматически</string>
