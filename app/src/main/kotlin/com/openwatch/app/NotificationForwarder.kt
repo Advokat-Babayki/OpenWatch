@@ -16,12 +16,27 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
+data class LastNotification(
+    val at: Long,
+    val packageName: String,
+    val typeId: Int,
+    val text: String,
+    val result: String,
+)
+
 object NotificationInsights {
     private val _apps = MutableStateFlow<Map<String, String>>(emptyMap())
     val apps: StateFlow<Map<String, String>> = _apps.asStateFlow()
 
+    private val _lastSent = MutableStateFlow<LastNotification?>(null)
+    val lastSent: StateFlow<LastNotification?> = _lastSent.asStateFlow()
+
     fun note(packageName: String, label: String) {
         _apps.update { current -> if (current[packageName] == label) current else current + (packageName to label) }
+    }
+
+    fun noteResult(packageName: String, typeId: Int, text: String, result: String) {
+        _lastSent.value = LastNotification(System.currentTimeMillis(), packageName, typeId, text, result)
     }
 }
 
@@ -79,7 +94,7 @@ class NotificationForwarder : NotificationListenerService() {
             lastBodies.keys.retainAll(recent.keys)
         }
 
-        sendNotification(NotificationTypeMapper.supportedType(packageName), body)
+        sendNotification(packageName, NotificationTypeMapper.supportedType(packageName), body)
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
@@ -105,11 +120,28 @@ class NotificationForwarder : NotificationListenerService() {
         return NotificationText.titleAndBody(title, body)
     }
 
-    private fun sendNotification(type: com.openwatch.core.NotificationApp, text: String) {
+    private fun sendNotification(
+        packageName: String,
+        type: com.openwatch.core.NotificationApp,
+        text: String,
+    ) {
         val watch = container.watch
-        if (watch.state.value.status != com.openwatch.core.ConnectionStatus.READY) return
+        NotificationInsights.noteResult(packageName, type.id, text, "Android → BLE queued")
+        if (watch.state.value.status != com.openwatch.core.ConnectionStatus.READY) {
+            NotificationInsights.noteResult(packageName, type.id, text, "not connected")
+            return
+        }
         scope.launch {
-            runCatching { watch.pushNotification(type.id, text) }
+            val outcome = runCatching { watch.pushNotification(type.id, text) }
+                .getOrElse { com.openwatch.core.CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            val phase = when (outcome) {
+                is com.openwatch.core.CommandOutcome.Data -> "ACK + data"
+                is com.openwatch.core.CommandOutcome.Acked -> "ACK"
+                com.openwatch.core.CommandOutcome.Timeout -> "timeout"
+                com.openwatch.core.CommandOutcome.NotConnected -> "not connected"
+                is com.openwatch.core.CommandOutcome.Failed -> "failed: ${outcome.message}"
+            }
+            NotificationInsights.noteResult(packageName, type.id, text, phase)
         }
     }
 

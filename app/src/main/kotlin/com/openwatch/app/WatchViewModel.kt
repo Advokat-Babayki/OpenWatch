@@ -45,6 +45,8 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
     val features = watch.features
     val faces = watch.faces
     val snapshot = watch.snapshot
+    val gatt = watch.gatt
+    val mtu = watch.mtu
     val lastSyncAt = watch.lastSyncAt
     val logs = container.logs
     val settings = appSettings.settings
@@ -52,6 +54,7 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
     val apps = combine(_installedApps, NotificationInsights.apps) { installed, seen -> installed + seen }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     val weatherStatus = container.weather.status
+    val lastNotification = NotificationInsights.lastSent
 
     private val _scanResults = MutableStateFlow<List<ScannedWatch>>(emptyList())
     val scanResults: StateFlow<List<ScannedWatch>> = _scanResults.asStateFlow()
@@ -396,13 +399,29 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
             appendLine("Hardware: ${device?.hardware ?: "unknown"}")
             appendLine("Serial: ${device?.serial ?: "unknown"}")
             appendLine("Battery: ${battery.value?.percent ?: "unknown"}")
+            appendLine("MTU: ${watch.mtu.value ?: "unknown"}")
             appendLine("Features: ${featureBlock?.enabled?.joinToString(",") ?: "unknown"}")
             appendLine("Features raw: ${featureBlock?.rawHex ?: "unknown"}")
             appendLine("Faces: ${faces.value?.count ?: "unknown"}")
             appendLine("Notifications enabled: ${settings.value.notificationsEnabled}")
             appendLine("Disabled packages: ${settings.value.disabledPackages.joinToString(",")}")
+            appendLine("Weather city: ${settings.value.weatherCity}")
+            appendLine("Weather last sync: ${settings.value.weatherLastSync}")
+            appendLine("Activity updated: ${watch.snapshot.value.activityUpdatedAt ?: "none"}")
+            appendLine("Activity: ${watch.snapshot.value.activity?.let { "${it.totalSteps} steps, ${it.totalDistanceMeters} m, ${it.totalCalories} cal" } ?: "none"}")
+            appendLine("Last notification: ${NotificationInsights.lastSent.value?.let { "${it.packageName} type=${it.typeId} result=${it.result} at=${it.at}" } ?: "none"}")
             appendLine("Last heart rate raw: ${_lastHeartRateRaw.value ?: "none"}")
             appendLine("Last activity raw: ${_lastActivityRaw.value ?: "none"}")
+            appendLine("GATT services: ${watch.gatt.value?.size ?: "unknown"}")
+            watch.gatt.value?.forEach { service ->
+                appendLine("  service ${service.uuid} (${service.type})")
+                service.characteristics.forEach { characteristic ->
+                    appendLine("    char ${characteristic.uuid} [${characteristic.properties}]")
+                    characteristic.descriptors.forEach { descriptor ->
+                        appendLine("      desc ${descriptor.uuid} [${descriptor.permissions}]")
+                    }
+                }
+            }
             appendLine("Logs:")
             logs.value.forEach { entry ->
                 appendLine(

@@ -65,6 +65,7 @@ fun SettingsScreen(
     refreshing: Boolean,
     version: String,
     onRefreshAll: () -> Unit,
+    onOpenDiagnostics: () -> Unit,
     onAutoConnect: (Boolean) -> Unit,
     onLanguage: (Int) -> Unit,
     on24Hour: (Boolean) -> Unit,
@@ -320,6 +321,14 @@ fun SettingsScreen(
                     }
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(if (refreshing) R.string.reading_data else R.string.read_all_data))
+                }
+                OutlinedButton(
+                    onClick = onOpenDiagnostics,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Filled.BugReport, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.diagnostics_open))
                 }
                 if (snapshot.updatedAt > 0) {
                     Text(

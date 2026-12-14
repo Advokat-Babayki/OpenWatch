@@ -18,6 +18,7 @@ import com.openwatch.core.ConnectionStatus
 import com.openwatch.core.DeviceInfo
 import com.openwatch.core.Feature
 import com.openwatch.core.Features
+import com.openwatch.core.GattServiceInfo
 import com.openwatch.core.LogEntry
 import com.openwatch.core.QueryResult
 import com.openwatch.core.ReconnectPolicy
@@ -73,6 +74,12 @@ class WatchConnectionManager(
 
     private val _faces = MutableStateFlow<WatchFaces?>(null)
     override val faces: StateFlow<WatchFaces?> = _faces.asStateFlow()
+
+    private val _gatt = MutableStateFlow<List<GattServiceInfo>?>(null)
+    override val gatt: StateFlow<List<GattServiceInfo>?> = _gatt.asStateFlow()
+
+    private val _mtu = MutableStateFlow<Int?>(null)
+    override val mtu: StateFlow<Int?> = _mtu.asStateFlow()
 
     private val _snapshot = MutableStateFlow(WatchSnapshot())
     override val snapshot: StateFlow<WatchSnapshot> = _snapshot.asStateFlow()
@@ -290,7 +297,20 @@ class WatchConnectionManager(
                     )
                 }
             }
+            is TransportEvent.GattInventory -> {
+                _gatt.value = event.services
+                log(
+                    LogEntry.Direction.SYSTEM,
+                    "gatt inventory",
+                    "${event.services.size} services, ${event.services.sumOf { it.characteristics.size }} characteristics",
+                )
+            }
+            is TransportEvent.Mtu -> {
+                _mtu.value = event.value
+                log(LogEntry.Direction.SYSTEM, "mtu", "${event.value}")
+            }
             is TransportEvent.Ready -> {
+                _mtu.value = event.mtu
                 log(LogEntry.Direction.SYSTEM, "ready", "rx=${event.rx} mtu=${event.mtu}")
             }
             is TransportEvent.Disconnected -> {

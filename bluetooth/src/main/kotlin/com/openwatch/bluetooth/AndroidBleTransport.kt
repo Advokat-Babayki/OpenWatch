@@ -7,11 +7,15 @@ import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Build
+import com.openwatch.core.GattCharacteristicInfo
+import com.openwatch.core.GattDescriptorInfo
+import com.openwatch.core.GattServiceInfo
 import com.openwatch.core.LogEntry
 import com.openwatch.protocol.FrameLink
 import com.openwatch.protocol.Hry
@@ -43,6 +47,8 @@ sealed interface TransportEvent {
         val serial: String? = null,
     ) : TransportEvent
     data class FeatureBlock(val bytes: ByteArray, val source: String) : TransportEvent
+    data class GattInventory(val services: List<GattServiceInfo>) : TransportEvent
+    data class Mtu(val value: Int) : TransportEvent
     data class Ready(val rx: UUID, val tx: UUID, val mtu: Int) : TransportEvent
     data class Disconnected(val reason: String) : TransportEvent
 }
@@ -180,6 +186,24 @@ class AndroidBleTransport(
         rxCharacteristic = rx
         txCharacteristic = tx
         log(LogEntry.Direction.SYSTEM, "channel", "rx=${rx.uuid} tx=${tx.uuid}")
+
+        val inventory = gatt.services.map { service ->
+            GattServiceInfo(
+                uuid = service.uuid.toString(),
+                type = if (service.type == BluetoothGattService.SERVICE_TYPE_PRIMARY) "primary" else "secondary",
+                characteristics = service.characteristics.map { characteristic ->
+                    GattCharacteristicInfo(
+                        uuid = characteristic.uuid.toString(),
+                        properties = propertiesText(characteristic.properties),
+                        permissions = permissionsText(characteristic.permissions),
+                        descriptors = characteristic.descriptors.map { descriptor ->
+                            GattDescriptorInfo(descriptor.uuid.toString(), permissionsText(descriptor.permissions))
+                        },
+                    )
+                },
+            )
+        }
+        eventFlow.tryEmit(TransportEvent.GattInventory(inventory))
 
         runCatching {
             gatt.setCharacteristicNotification(tx, true)
@@ -342,7 +366,10 @@ class AndroidBleTransport(
         }
 
         override fun onMtuChanged(gatt: BluetoothGatt, newMtu: Int, status: Int) {
-            if (status == BluetoothGatt.GATT_SUCCESS) mtu = newMtu
+            if (status == BluetoothGatt.GATT_SUCCESS) {
+                mtu = newMtu
+                eventFlow.tryEmit(TransportEvent.Mtu(newMtu))
+            }
             log(LogEntry.Direction.SYSTEM, "mtu", "$newMtu status=$status")
         }
 
@@ -412,4 +439,22 @@ class AndroidBleTransport(
         val waiter = synchronized(readWaiters) { readWaiters[uuid] }
         waiter?.complete(value)
     }
+
+    private fun propertiesText(value: Int): String = buildList {
+        if (value and BluetoothGattCharacteristic.PROPERTY_READ != 0) add("READ")
+        if (value and BluetoothGattCharacteristic.PROPERTY_WRITE != 0) add("WRITE")
+        if (value and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0) add("WRITE_NO_RESPONSE")
+        if (value and BluetoothGattCharacteristic.PROPERTY_NOTIFY != 0) add("NOTIFY")
+        if (value and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0) add("INDICATE")
+        if (value and BluetoothGattCharacteristic.PROPERTY_SIGNED_WRITE != 0) add("SIGNED_WRITE")
+        if (value and BluetoothGattCharacteristic.PROPERTY_BROADCAST != 0) add("BROADCAST")
+        if (value and BluetoothGattCharacteristic.PROPERTY_EXTENDED_PROPS != 0) add("EXTENDED_PROPS")
+    }.joinToString("|").ifBlank { "0x${value.toString(16)}" }
+
+    private fun permissionsText(value: Int): String = buildList {
+        if (value and BluetoothGattCharacteristic.PERMISSION_READ != 0) add("READ")
+        if (value and BluetoothGattCharacteristic.PERMISSION_WRITE != 0) add("WRITE")
+        if (value and BluetoothGattCharacteristic.PERMISSION_READ_ENCRYPTED != 0) add("READ_ENCRYPTED")
+        if (value and BluetoothGattCharacteristic.PERMISSION_WRITE_ENCRYPTED != 0) add("WRITE_ENCRYPTED")
+    }.joinToString("|").ifBlank { "0x${value.toString(16)}" }
 }

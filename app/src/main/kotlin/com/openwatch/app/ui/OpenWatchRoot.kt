@@ -68,6 +68,8 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
     val features by viewModel.features.collectAsStateWithLifecycle()
     val faces by viewModel.faces.collectAsStateWithLifecycle()
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
+    val gatt by viewModel.gatt.collectAsStateWithLifecycle()
+    val mtu by viewModel.mtu.collectAsStateWithLifecycle()
     val refreshingSnapshot by viewModel.refreshingSnapshot.collectAsStateWithLifecycle()
     val lastSyncAt by viewModel.lastSyncAt.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -80,6 +82,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
     val heartBpm by viewModel.heartRateBpm.collectAsStateWithLifecycle()
     val activityRaw by viewModel.lastActivityRaw.collectAsStateWithLifecycle()
     val weatherStatus by viewModel.weatherStatus.collectAsStateWithLifecycle()
+    val lastNotification by viewModel.lastNotification.collectAsStateWithLifecycle()
 
     var showScan by remember { mutableStateOf(false) }
     var listenerEnabled by remember { mutableStateOf(false) }
@@ -140,6 +143,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
         "notifications" -> stringResource(R.string.title_notifications)
         "health" -> stringResource(R.string.title_health)
         "settings" -> stringResource(R.string.title_settings)
+        "diagnostics" -> stringResource(R.string.diagnostics)
         else -> stringResource(R.string.title_home)
     }
     val connected = state.status == com.openwatch.core.ConnectionStatus.READY
@@ -284,6 +288,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     refreshing = refreshingSnapshot,
                     version = BuildConfig.VERSION_NAME,
                     onRefreshAll = viewModel::refreshAllData,
+                    onOpenDiagnostics = { navController.navigate("diagnostics") },
                     onAutoConnect = viewModel::setAutoConnect,
                     onLanguage = viewModel::applyLanguage,
                     on24Hour = viewModel::apply24Hour,
@@ -293,6 +298,26 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     onSyncWeather = viewModel::syncWeather,
                     onDisconnect = viewModel::disconnect,
                     onClearLogs = viewModel::clearLogs,
+                    onExport = exportLogs,
+                )
+            }
+            composable("diagnostics") {
+                DiagnosticsScreen(
+                    state = state,
+                    info = info,
+                    features = features,
+                    snapshot = snapshot,
+                    gatt = gatt,
+                    mtu = mtu,
+                    logs = logs,
+                    lastNotification = lastNotification,
+                    weatherStatus = weatherStatus,
+                    settings = settings,
+                    version = BuildConfig.VERSION_NAME,
+                    connected = connected,
+                    refreshing = refreshingSnapshot,
+                    onBack = { navController.popBackStack() },
+                    onRefreshAll = viewModel::refreshAllData,
                     onExport = exportLogs,
                 )
             }

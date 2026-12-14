@@ -32,6 +32,24 @@ data class ScannedWatch(
     val likelyHryFine: Boolean,
 )
 
+data class GattDescriptorInfo(
+    val uuid: String,
+    val permissions: String,
+)
+
+data class GattCharacteristicInfo(
+    val uuid: String,
+    val properties: String,
+    val permissions: String,
+    val descriptors: List<GattDescriptorInfo> = emptyList(),
+)
+
+data class GattServiceInfo(
+    val uuid: String,
+    val type: String,
+    val characteristics: List<GattCharacteristicInfo> = emptyList(),
+)
+
 data class BatteryState(
     val percent: Int? = null,
     val updatedAt: Long = 0L,
@@ -187,6 +205,8 @@ interface WatchDevice {
     val features: StateFlow<Features?>
     val faces: StateFlow<WatchFaces?>
     val snapshot: StateFlow<WatchSnapshot>
+    val gatt: StateFlow<List<GattServiceInfo>?>
+    val mtu: StateFlow<Int?>
     val events: SharedFlow<WatchEvent>
     val logs: SharedFlow<LogEntry>
     val lastSyncAt: StateFlow<Long?>
