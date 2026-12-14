@@ -473,7 +473,10 @@ class WatchConnectionManager(
         suspend fun query(id: String, frame: HryFrame, expectData: Boolean = true, timeoutMs: Long = 2_500): CommandOutcome {
             if (!alive) return CommandOutcome.NotConnected
             log(LogEntry.Direction.SYSTEM, "query", id)
-            val outcome = current.execute(frame, expectData = expectData, timeoutMs = timeoutMs)
+            // The transport write can outlive its own timeout; cap the whole query.
+            val outcome = withTimeoutOrNull(timeoutMs + 1_000) {
+                current.execute(frame, expectData = expectData, timeoutMs = timeoutMs)
+            } ?: CommandOutcome.Timeout
             results += QueryResult(
                 id = id,
                 outcome = outcome,
@@ -493,6 +496,27 @@ class WatchConnectionManager(
             return outcome
         }
 
+        fun publishSnapshot() {
+            _snapshot.update { current ->
+                current.copy(
+                    settings = snap.settings ?: current.settings,
+                    alarms = snap.alarms ?: current.alarms,
+                    // Never overwrite a newer 05/02 from the collector with the sweep's local copy.
+                    activity = current.activity,
+                    water = snap.water ?: current.water,
+                    faces = snap.faces ?: current.faces,
+                    notifications = snap.notifications ?: current.notifications,
+                    sedentary = snap.sedentary ?: current.sedentary,
+                    customFace = snap.customFace ?: current.customFace,
+                    otaIdentity = snap.otaIdentity ?: current.otaIdentity,
+                    productIdentity = snap.productIdentity ?: current.productIdentity,
+                    rawResults = current.rawResults + raw,
+                    updatedAt = System.currentTimeMillis(),
+                )
+            }
+        }
+
+        try {
         // Capability fallback: 2A28 is read on connect; 19/00 is kept as a second source.
         val features19 = query("features19", HryCommands.queryFeatures(), timeoutMs = 3_500)
         if (features19 is CommandOutcome.Data && _features.value == null) {
@@ -564,24 +588,9 @@ class WatchConnectionManager(
         query("power-save", HryCommands.queryPowerSave(), expectData = false, timeoutMs = 2_000)
         query("medication", HryCommands.queryMedication(), expectData = false, timeoutMs = 2_000)
 
-        // The activity collector updates _snapshot asynchronously while this sweep runs.
-        // Merge into the latest value instead of overwriting it with the stale local copy.
-        _snapshot.update { current ->
-            current.copy(
-                settings = snap.settings ?: current.settings,
-                alarms = snap.alarms ?: current.alarms,
-                // Never overwrite a newer 05/02 from the collector with the sweep's local copy.
-                activity = current.activity,
-                water = snap.water ?: current.water,
-                faces = snap.faces ?: current.faces,
-                notifications = snap.notifications ?: current.notifications,
-                sedentary = snap.sedentary ?: current.sedentary,
-                customFace = snap.customFace ?: current.customFace,
-                otaIdentity = snap.otaIdentity ?: current.otaIdentity,
-                productIdentity = snap.productIdentity ?: current.productIdentity,
-                rawResults = current.rawResults + raw,
-                updatedAt = System.currentTimeMillis(),
-            )
+        } finally {
+            // Publish partial results even if a later query stalls or is cancelled.
+            publishSnapshot()
         }
         log(LogEntry.Direction.SYSTEM, "snapshot", "${results.count { it.outcome is CommandOutcome.Data }} data / ${results.size}")
         return results

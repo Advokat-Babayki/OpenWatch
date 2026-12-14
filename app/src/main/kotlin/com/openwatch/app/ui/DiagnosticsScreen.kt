@@ -221,7 +221,7 @@ fun DiagnosticsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(0, 15, 21, 22).forEach { type ->
+                        listOf(1, 8, 13, 21, 22).forEach { type ->
                             OutlinedButton(
                                 onClick = { onTestNotificationType(type) },
                                 enabled = connected,

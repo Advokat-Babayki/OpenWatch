@@ -299,32 +299,39 @@ object WatchLanguages {
     fun byCode(code: Int): WatchLanguage? = all.firstOrNull { it.code == code }
 }
 
-/** Notification app type ids accepted by command 0x02 key 0x12. */
+/**
+ * Notification app type ids accepted by command 0x02 key 0x12.
+ *
+ * Field-verified HryFine table (1-based): 1 SMS, 8 WhatsApp, 21 Telegram,
+ * 22 VK. Type 0 is not a message type; type 13 ("other") was ACKed but did
+ * not appear on this watch. Types 15/21/22 also rendered; 1 and 8 were
+ * visually confirmed with their own icons on 2026-12-14.
+ */
 enum class NotificationApp(val id: Int, val label: String) {
-    SMS(0, "SMS"),
-    QQ(1, "QQ"),
-    WECHAT(2, "WeChat"),
-    FACEBOOK(3, "Facebook"),
-    TWITTER(4, "Twitter"),
-    WHATSAPP(5, "WhatsApp"),
-    LINE(6, "LINE"),
-    SKYPE(7, "Skype"),
-    QIANNIU(8, "Qianniu"),
+    CALL(0, "Call"),
+    SMS(1, "SMS"),
+    QQ(2, "QQ"),
+    WECHAT(3, "WeChat"),
+    FACEBOOK(4, "Facebook"),
+    TWITTER(5, "Twitter"),
+    SKYPE(6, "Skype"),
+    LINE(7, "LINE"),
+    WHATSAPP(8, "WhatsApp"),
     KAKAO(9, "KakaoTalk"),
-    MESSENGER(10, "Messenger"),
-    LINKEDIN(11, "LinkedIn"),
-    DINGDING(12, "DingTalk"),
-    VIBER(13, "Viber"),
-    ZALO(14, "Zalo"),
-    VK(15, "VK"),
-    WEIBO(16, "Weibo"),
-    INSTAGRAM(17, "Instagram"),
-    ALIPAY(18, "Alipay"),
-    TEAMS(19, "Teams"),
-    SNAPCHAT(20, "Snapchat"),
+    INSTAGRAM(10, "Instagram"),
+    VIBER(11, "Viber"),
+    ZALO(12, "Zalo"),
+    OTHER(13, "Other"),
+    DINGDING(14, "DingTalk"),
+    WEIBO(15, "Weibo"),
+    ALIPAY(16, "Alipay"),
+    TEAMS(17, "Teams"),
+    SNAPCHAT(18, "Snapchat"),
+    MESSENGER(19, "Messenger"),
+    LINKEDIN(20, "LinkedIn"),
     TELEGRAM(21, "Telegram"),
-    OTHER(22, "Other"),
+    VK(22, "VK"),
     OUTLOOK(23, "Outlook"),
-    MAX(24, "MAX"),
+    MAX(27, "MAX"),
     ;
 }

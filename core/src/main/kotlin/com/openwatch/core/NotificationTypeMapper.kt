@@ -3,9 +3,9 @@ package com.openwatch.core
 /**
  * Maps Android package names to the watch's notification type ids.
  *
- * The watch settings block exposes 22 channels (ids 0..21). OTHER/OUTLOOK/MAX
- * are outside that range and were ignored in the live test, so callers must
- * use [supportedType] as the actual BLE type.
+ * HryFine type ids are 1-based: 1 SMS, 8 WhatsApp, 21 Telegram, 22 VK.
+ * Field test 2026-12-14: types 1 and 8 render with the correct icons;
+ * type 13 ("other") was ACKed but did not appear on this watch.
  */
 object NotificationTypeMapper {
     fun map(packageName: String): NotificationApp {
@@ -32,22 +32,23 @@ object NotificationTypeMapper {
         }
     }
 
-    // Field test 2026-12-14: type 15 (VK), 21 (Telegram) and 22 (OTHER) were displayed.
-    // Type 0 (SMS) was acknowledged but did not appear, so unverified types are not used.
-    fun isSupported(type: NotificationApp): Boolean = type.id in 0..22
+    fun isSupported(type: NotificationApp): Boolean = type.id in 0..27
 
     /**
-     * Type actually sent to the watch. Only confirmed display types are used:
-     * Telegram/VK keep their native ids; every other app uses generic OTHER(22)
-     * with its label in the text. This is a delivery policy, not an app whitelist.
+     * Type actually sent to the watch. Only types whose icon was confirmed on
+     * this watch keep their native id: SMS, WhatsApp, Telegram and VK. Every
+     * other app is delivered as SMS(1) with its label in the text; type 13
+     * (the HryFine "other" id) was not displayed by this firmware.
      */
     fun supportedType(packageName: String): NotificationApp = when (map(packageName)) {
-        NotificationApp.TELEGRAM -> NotificationApp.TELEGRAM
-        NotificationApp.VK -> NotificationApp.VK
-        else -> NotificationApp.OTHER
+        NotificationApp.SMS,
+        NotificationApp.WHATSAPP,
+        NotificationApp.TELEGRAM,
+        NotificationApp.VK -> map(packageName)
+        else -> NotificationApp.SMS
     }
 
-    /** True when the app label should be prepended to the text. */
+    /** True when a non-SMS app is delivered through the generic SMS channel. */
     fun needsLabel(packageName: String): Boolean =
-        supportedType(packageName) == NotificationApp.OTHER
+        supportedType(packageName) == NotificationApp.SMS && map(packageName) != NotificationApp.SMS
 }

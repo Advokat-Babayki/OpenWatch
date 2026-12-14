@@ -194,9 +194,9 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun testNotification() = launchAction(getApplication<Application>().getString(R.string.msg_notification_sent)) {
-        // Field test: type 22 (OTHER) was displayed; type 0 (SMS) was not.
+        // Type 1 is SMS in the HryFine table and was visually confirmed.
         watch.pushNotification(
-            NotificationApp.OTHER.id,
+            NotificationApp.SMS.id,
             getApplication<Application>().getString(R.string.test_notification_text),
         )
     }
