@@ -65,27 +65,18 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val battery by viewModel.battery.collectAsStateWithLifecycle()
     val info by viewModel.info.collectAsStateWithLifecycle()
-    val features by viewModel.features.collectAsStateWithLifecycle()
-    val faces by viewModel.faces.collectAsStateWithLifecycle()
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
-    val gatt by viewModel.gatt.collectAsStateWithLifecycle()
-    val mtu by viewModel.mtu.collectAsStateWithLifecycle()
-    val refreshingSnapshot by viewModel.refreshingSnapshot.collectAsStateWithLifecycle()
-    val lastSyncAt by viewModel.lastSyncAt.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val installedApps by viewModel.apps.collectAsStateWithLifecycle()
-    val logs by viewModel.logs.collectAsStateWithLifecycle()
     val scanResults by viewModel.scanResults.collectAsStateWithLifecycle()
     val scanning by viewModel.scanning.collectAsStateWithLifecycle()
     val heartActive by viewModel.heartRateActive.collectAsStateWithLifecycle()
-    val heartRaw by viewModel.lastHeartRateRaw.collectAsStateWithLifecycle()
     val heartBpm by viewModel.heartRateBpm.collectAsStateWithLifecycle()
     val spo2Active by viewModel.spo2Active.collectAsStateWithLifecycle()
     val spo2 by viewModel.spo2.collectAsStateWithLifecycle()
     val dailyActivity by viewModel.dailyActivity.collectAsStateWithLifecycle()
     val bloodPressureActive by viewModel.bloodPressureActive.collectAsStateWithLifecycle()
     val bloodPressure by viewModel.bloodPressure.collectAsStateWithLifecycle()
-    val activityRaw by viewModel.lastActivityRaw.collectAsStateWithLifecycle()
     val weatherStatus by viewModel.weatherStatus.collectAsStateWithLifecycle()
 
     var showScan by remember { mutableStateOf(false) }
@@ -148,7 +139,6 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
         "health" -> stringResource(R.string.title_health)
         "settings" -> stringResource(R.string.title_settings)
         "contacts" -> stringResource(R.string.title_contacts)
-        "diagnostics" -> stringResource(R.string.diagnostics)
         else -> stringResource(R.string.title_home)
     }
     val connected = state.status == com.openwatch.core.ConnectionStatus.READY
@@ -231,8 +221,6 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     state = state,
                     battery = battery,
                     info = info,
-                    faces = faces,
-                    onSelectFace = viewModel::selectFace,
                     onFind = viewModel::findWatch,
                     onOpenCamera = viewModel::openCamera,
                     onOpenContacts = { navController.navigate("contacts") },

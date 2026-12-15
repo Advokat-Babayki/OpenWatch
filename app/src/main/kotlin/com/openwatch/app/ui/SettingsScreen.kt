@@ -149,7 +149,7 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { languageDialog = true }
+                        .clickable(enabled = connected) { languageDialog = true }
                         .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -184,7 +184,7 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.weight(1f),
                     )
-                    Switch(checked = settings.use24Hour, onCheckedChange = on24Hour)
+                    Switch(checked = settings.use24Hour, onCheckedChange = on24Hour, enabled = connected)
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -193,7 +193,7 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.weight(1f),
                     )
-                    Switch(checked = settings.metricUnits, onCheckedChange = onUnits)
+                    Switch(checked = settings.metricUnits, onCheckedChange = onUnits, enabled = connected)
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -206,7 +206,10 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(10.dp))
-                    Button(onClick = { onStepGoal(goalText.toIntOrNull() ?: 0) }) {
+                    Button(
+                        onClick = { onStepGoal(goalText.toIntOrNull() ?: 0) },
+                        enabled = connected,
+                    ) {
                         Text(stringResource(R.string.save))
                     }
                 }
@@ -215,7 +218,7 @@ fun SettingsScreen(
                     Column(
                         Modifier
                             .weight(1f)
-                            .clickable { waterDialog = true }
+                            .clickable(enabled = connected && water != null) { waterDialog = true }
                             .padding(vertical = 4.dp),
                     ) {
                         Text(
@@ -255,7 +258,7 @@ fun SettingsScreen(
                     Column(
                         Modifier
                             .weight(1f)
-                            .clickable { sedentaryDialog = true }
+                            .clickable(enabled = connected) { sedentaryDialog = true }
                             .padding(vertical = 4.dp),
                     ) {
                         Text(
@@ -332,7 +335,7 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { autoHeartDialog = true }
+                        .clickable(enabled = connected) { autoHeartDialog = true }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -605,7 +608,7 @@ private fun WindowSettingRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

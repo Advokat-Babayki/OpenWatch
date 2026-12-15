@@ -1,9 +1,7 @@
 package com.openwatch.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,15 +28,12 @@ import com.openwatch.core.BatteryState
 import com.openwatch.core.ConnectionState
 import com.openwatch.core.ConnectionStatus
 import com.openwatch.core.DeviceInfo
-import com.openwatch.core.WatchFaces
 
 @Composable
 fun DeviceScreen(
     state: ConnectionState,
     battery: BatteryState?,
     info: DeviceInfo?,
-    faces: WatchFaces?,
-    onSelectFace: (String) -> Unit,
     onFind: () -> Unit,
     onOpenCamera: () -> Unit,
     onOpenContacts: () -> Unit,
@@ -64,42 +59,6 @@ fun DeviceScreen(
                         battery?.percent?.let { stringResource(R.string.battery_value, it) }
                             ?: stringResource(R.string.battery_unknown),
                     )
-                }
-            }
-        }
-
-        if (connected && faces != null) {
-            item {
-                SectionCard(title = stringResource(R.string.watch_faces)) {
-                    Text(
-                        text = stringResource(R.string.active_face) + ": " + faces.activeCode,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (faces.codes.isEmpty()) {
-                        EmptyHint(stringResource(R.string.no_faces))
-                    } else {
-                        faces.codes.forEachIndexed { index, code ->
-                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                Text(
-                                    text = "${index + 1}. $code",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                OutlinedButton(
-                                    onClick = { onSelectFace(code) },
-                                    enabled = code != faces.activeCode,
-                                ) {
-                                    Text(stringResource(R.string.select_face))
-                                }
-                            }
-                        }
-                        Text(
-                            text = stringResource(R.string.face_select_unconfirmed),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
                 }
             }
         }

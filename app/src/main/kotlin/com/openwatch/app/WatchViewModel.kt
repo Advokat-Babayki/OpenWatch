@@ -301,12 +301,6 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun selectFace(code: String) = launchAction(
-        getApplication<Application>().getString(R.string.msg_face_selected),
-    ) {
-        watch.selectWatchFace(code)
-    }
-
     fun refreshAllData() {
         if (_refreshingSnapshot.value) return
         viewModelScope.launch {

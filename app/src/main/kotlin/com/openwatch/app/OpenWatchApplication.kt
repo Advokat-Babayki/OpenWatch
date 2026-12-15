@@ -62,11 +62,6 @@ class OpenWatchApplication : Application() {
                                     outcome.toString(),
                                 )
                             }
-                            ACTION_DEBUG_SELECT_FACE -> container.scope.launch {
-                                intent.getStringExtra(EXTRA_CODE)?.let { code ->
-                                    container.watch.selectWatchFace(code)
-                                }
-                            }
                             ACTION_DEBUG_ENABLE_NOTIFICATIONS -> container.scope.launch {
                                 val outcome = runCatching {
                                     container.watch.enableAllNotifications()
@@ -139,7 +134,6 @@ class OpenWatchApplication : Application() {
                     addAction(ACTION_DEBUG_REFRESH)
                     addAction(ACTION_DEBUG_DUMP)
                     addAction(ACTION_DEBUG_NOTIFY_TYPE)
-                    addAction(ACTION_DEBUG_SELECT_FACE)
                     addAction(ACTION_DEBUG_ENABLE_NOTIFICATIONS)
                     addAction(ACTION_DEBUG_CALL)
                     addAction(ACTION_DEBUG_SPO2)
@@ -156,7 +150,6 @@ class OpenWatchApplication : Application() {
         const val ACTION_DEBUG_REFRESH = "com.openwatch.app.DEBUG_REFRESH"
         const val ACTION_DEBUG_DUMP = "com.openwatch.app.DEBUG_DUMP"
         const val ACTION_DEBUG_NOTIFY_TYPE = "com.openwatch.app.DEBUG_NOTIFY_TYPE"
-        const val ACTION_DEBUG_SELECT_FACE = "com.openwatch.app.DEBUG_SELECT_FACE"
         const val ACTION_DEBUG_ENABLE_NOTIFICATIONS = "com.openwatch.app.DEBUG_ENABLE_NOTIFICATIONS"
         const val ACTION_DEBUG_CALL = "com.openwatch.app.DEBUG_CALL"
         const val ACTION_DEBUG_SPO2 = "com.openwatch.app.DEBUG_SPO2"
@@ -167,7 +160,6 @@ class OpenWatchApplication : Application() {
         const val EXTRA_VALUE = "value"
         const val EXTRA_TYPE = "type"
         const val EXTRA_TEXT = "text"
-        const val EXTRA_CODE = "code"
         const val EXTRA_ACTIVE = "active"
         const val EXTRA_ALARMS = "alarms"
     }
