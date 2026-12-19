@@ -58,6 +58,8 @@
     <string name="permission_missing">Не разрешён</string>
     <string name="open_settings">Открыть настройки</string>
     <string name="forward_notifications">Пересылать уведомления</string>
+    <string name="no_duplicate_notifications">Не дублировать</string>
+    <string name="no_duplicate_notifications_hint">Экран выключен — только на часах и без шторки; экран включён — только на телефоне.</string>
     <string name="apps_title">Приложения</string>
     <string name="apps_empty">Приложения появятся здесь после того, как отправят уведомление, а доступ будет разрешён.</string>
     <string name="notification_access_required">Сначала разрешите доступ к уведомлениям.</string>

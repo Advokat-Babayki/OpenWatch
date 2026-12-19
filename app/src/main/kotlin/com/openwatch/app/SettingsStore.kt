@@ -77,6 +77,7 @@ data class AppSettings(
     val lastAddress: String? = null,
     val lastName: String? = null,
     val notificationsEnabled: Boolean = false,
+    val noDuplicateNotifications: Boolean = true,
     val disabledPackages: Set<String> = emptySet(),
     val languageCode: Int = 11,
     val use24Hour: Boolean = true,
@@ -101,6 +102,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val LAST_ADDRESS = stringPreferencesKey("last_address")
         val LAST_NAME = stringPreferencesKey("last_name")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val NO_DUPLICATE_NOTIFICATIONS = booleanPreferencesKey("no_duplicate_notifications")
         val DISABLED_PACKAGES = stringSetPreferencesKey("disabled_packages")
         val LANGUAGE_CODE = intPreferencesKey("language_code")
         val USE_24_HOUR = booleanPreferencesKey("use_24_hour")
@@ -127,6 +129,7 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             lastAddress = preferences[Keys.LAST_ADDRESS],
             lastName = preferences[Keys.LAST_NAME],
             notificationsEnabled = preferences[Keys.NOTIFICATIONS_ENABLED] ?: false,
+            noDuplicateNotifications = preferences[Keys.NO_DUPLICATE_NOTIFICATIONS] ?: true,
             disabledPackages = preferences[Keys.DISABLED_PACKAGES] ?: emptySet(),
             languageCode = preferences[Keys.LANGUAGE_CODE] ?: 11,
             use24Hour = preferences[Keys.USE_24_HOUR] ?: true,
@@ -164,6 +167,10 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
 
     suspend fun setNotificationsEnabled(enabled: Boolean) {
         dataStore.edit { it[Keys.NOTIFICATIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setNoDuplicateNotifications(enabled: Boolean) {
+        dataStore.edit { it[Keys.NO_DUPLICATE_NOTIFICATIONS] = enabled }
     }
 
     suspend fun setPackageEnabled(packageName: String, enabled: Boolean) {

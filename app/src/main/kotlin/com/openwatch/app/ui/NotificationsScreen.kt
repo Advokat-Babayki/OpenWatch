@@ -38,6 +38,7 @@ fun NotificationsScreen(
     apps: Map<String, String>,
     listenerEnabled: Boolean,
     onToggleNotifications: (Boolean) -> Unit,
+    onToggleNoDuplicate: (Boolean) -> Unit,
     onTogglePackage: (String, Boolean) -> Unit,
     onOpenListener: () -> Unit,
 ) {
@@ -91,6 +92,27 @@ fun NotificationsScreen(
                         text = stringResource(R.string.notification_access_required),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        }
+
+        item {
+            SectionCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.no_duplicate_notifications),
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Text(
+                            text = stringResource(R.string.no_duplicate_notifications_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Switch(
+                        checked = settings.noDuplicateNotifications,
+                        onCheckedChange = onToggleNoDuplicate,
                     )
                 }
             }

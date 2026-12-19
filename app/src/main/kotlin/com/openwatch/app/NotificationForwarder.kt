@@ -1,6 +1,9 @@
 package com.openwatch.app
 
+import android.app.KeyguardManager
 import android.app.Notification
+import android.content.Context
+import android.os.PowerManager
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
@@ -53,6 +56,8 @@ class NotificationForwarder : NotificationListenerService() {
         val type: NotificationApp,
         val text: String,
         val at: Long = System.currentTimeMillis(),
+        val phoneKey: String? = null,
+        val cancelPhone: Boolean = false,
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -104,6 +109,8 @@ class NotificationForwarder : NotificationListenerService() {
         }
         // Music players, navigation and foreground services must not become permanent watch spam.
         if (notification.flags and Notification.FLAG_ONGOING_EVENT != 0) return
+        // Watch-only mode: locked/screen-off notifications go to the watch and leave the phone shade.
+        if (settings.noDuplicateNotifications && isPhoneInUse()) return
 
         var body = extractContent(notification)
         if (body.isBlank()) return
@@ -122,12 +129,26 @@ class NotificationForwarder : NotificationListenerService() {
             lastBodies.keys.retainAll(recent.keys)
         }
 
-        sendNotification(packageName, NotificationTypeMapper.supportedType(packageName), body)
+        sendNotification(
+            packageName,
+            NotificationTypeMapper.supportedType(packageName),
+            body,
+            phoneKey = key,
+            cancelPhone = settings.noDuplicateNotifications,
+        )
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification?) {
         val key = sbn?.key ?: return
         if (activeCalls.remove(key)) sendCall(false, "")
+        pending.removeAll { it.phoneKey == key }
+        lastBodies.remove(key)
+    }
+
+    private fun isPhoneInUse(): Boolean {
+        val power = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
+        val keyguard = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager ?: return true
+        return power.isInteractive && !keyguard.isKeyguardLocked
     }
 
     private fun extractContent(notification: Notification): String {
@@ -152,17 +173,37 @@ class NotificationForwarder : NotificationListenerService() {
         packageName: String,
         type: NotificationApp,
         text: String,
+        phoneKey: String? = null,
+        cancelPhone: Boolean = false,
     ) {
         val watch = container.watch
         NotificationInsights.noteResult(packageName, type.id, text, "Android → BLE queued")
         if (watch.state.value.status != ConnectionStatus.READY) {
             while (pending.size >= 10) pending.poll()
-            pending.add(PendingNotification(packageName, type, text))
+            pending.add(
+                PendingNotification(
+                    packageName,
+                    type,
+                    text,
+                    phoneKey = phoneKey,
+                    cancelPhone = cancelPhone,
+                ),
+            )
             NotificationInsights.noteResult(packageName, type.id, text, "reconnecting")
             requestConnection()
             return
         }
-        scope.launch { pushOne(PendingNotification(packageName, type, text)) }
+        scope.launch {
+            pushOne(
+                PendingNotification(
+                    packageName,
+                    type,
+                    text,
+                    phoneKey = phoneKey,
+                    cancelPhone = cancelPhone,
+                ),
+            )
+        }
     }
 
     private fun requestConnection() {
@@ -194,6 +235,11 @@ class NotificationForwarder : NotificationListenerService() {
             is com.openwatch.core.CommandOutcome.Failed -> "failed: ${outcome.message}"
         }
         NotificationInsights.noteResult(item.packageName, item.type.id, item.text, phase)
+        if (outcome.isSuccess && item.cancelPhone && item.phoneKey != null) {
+            runCatching { cancelNotification(item.phoneKey) }
+                .onSuccess { FileLog.append("NOTIFY watch-only: removed phone key=${item.phoneKey}") }
+                .onFailure { FileLog.append("NOTIFY watch-only cancel failed: ${it.message}") }
+        }
     }
 
     private fun flushPending() {

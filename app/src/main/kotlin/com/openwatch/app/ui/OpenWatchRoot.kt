@@ -238,6 +238,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     apps = installedApps,
                     listenerEnabled = listenerEnabled,
                     onToggleNotifications = viewModel::setNotificationsEnabled,
+                    onToggleNoDuplicate = viewModel::setNoDuplicateNotifications,
                     onTogglePackage = viewModel::setPackageEnabled,
                     onOpenListener = openListenerSettings,
                 )

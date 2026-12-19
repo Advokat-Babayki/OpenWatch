@@ -748,6 +748,10 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { appSettings.setNotificationsEnabled(enabled) }
     }
 
+    fun setNoDuplicateNotifications(enabled: Boolean) {
+        viewModelScope.launch { appSettings.setNoDuplicateNotifications(enabled) }
+    }
+
     private fun loadInstalledApps(): Map<String, String> {
         val application = getApplication<Application>()
         val pm = application.packageManager
@@ -808,6 +812,7 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
             appendLine("Features raw: ${featureBlock?.rawHex ?: "unknown"}")
             appendLine("Faces: ${faces.value?.count ?: "unknown"}")
             appendLine("Notifications enabled: ${settings.value.notificationsEnabled}")
+            appendLine("No duplicate notifications: ${settings.value.noDuplicateNotifications}")
             appendLine("Disabled packages: ${settings.value.disabledPackages.joinToString(",")}")
             appendLine("Weather city: ${settings.value.weatherCity}")
             appendLine("Weather last sync: ${settings.value.weatherLastSync}")

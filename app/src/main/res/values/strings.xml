@@ -58,6 +58,8 @@
     <string name="permission_missing">Not granted</string>
     <string name="open_settings">Open settings</string>
     <string name="forward_notifications">Forward notifications</string>
+    <string name="no_duplicate_notifications">Avoid duplicates</string>
+    <string name="no_duplicate_notifications_hint">Screen off: watch only, removed from the phone. Screen on: phone only.</string>
     <string name="apps_title">Applications</string>
     <string name="apps_empty">Applications will appear here after they post a notification and access is granted.</string>
     <string name="notification_access_required">Grant notification access first.</string>
