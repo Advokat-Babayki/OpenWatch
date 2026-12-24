@@ -197,6 +197,29 @@ object NpCommands {
     fun alarmName(index: Int, name: String): ByteArray =
         byteArrayOf(0x74, index.toByte()) + name.toByteArray(Charsets.UTF_8).take(18).toByteArray()
 
+    /**
+     * Контакт: 20-байтные пакеты [66, idx_hi, idx_lo, field, 0, до 15 байт UTF-8].
+     * field: 0 — имя ч.1, 2 — имя ч.2, 3 — имя ч.3, 1 — телефон. Имя до 45 байт, телефон до 15.
+     * После каждого пакета часы отвечают (66 <status>); status=1 — можно следующий контакт.
+     */
+    fun contactPackets(index: Int, name: String, phone: String): List<ByteArray> {
+        val packets = ArrayList<ByteArray>()
+        val nameBytes = name.toByteArray(Charsets.UTF_8).take(45).toByteArray()
+        fun pkt(field: Int, data: ByteArray, from: Int, len: Int): ByteArray {
+            val p = ByteArray(20)
+            p[0] = 0x66; p[1] = (index shr 8).toByte(); p[2] = index.toByte(); p[3] = field.toByte()
+            data.copyInto(p, 5, from, from + len)
+            return p
+        }
+        val n0 = minOf(15, nameBytes.size)
+        packets.add(pkt(0, nameBytes, 0, n0))
+        if (nameBytes.size > 15) packets.add(pkt(2, nameBytes, 15, minOf(15, nameBytes.size - 15)))
+        if (nameBytes.size > 30) packets.add(pkt(3, nameBytes, 30, minOf(15, nameBytes.size - 30)))
+        val phoneBytes = phone.toByteArray(Charsets.UTF_8).take(15).toByteArray()
+        packets.add(pkt(1, phoneBytes, 0, phoneBytes.size))
+        return packets
+    }
+
     fun notificationSettings(cfg: NpNotificationSettings): ByteArray {
         val flags = intArrayOf(
             if (cfg.skype) 1 else 0, if (cfg.line) 1 else 0, if (cfg.call) 1 else 0, if (cfg.sms) 1 else 0,

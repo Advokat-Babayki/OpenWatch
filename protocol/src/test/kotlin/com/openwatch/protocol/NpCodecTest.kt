@@ -110,6 +110,24 @@ class NpCodecTest {
     }
 
     @Test
+    fun `contact packets split name and phone`() {
+        val parts = NpCommands.contactPackets(5, "Мама", "+79123456789")
+        assertEquals(2, parts.size)
+        assertEquals(0x66, parts[0][0].toInt())
+        assertEquals(0, parts[0][1].toInt()); assertEquals(5, parts[0][2].toInt())
+        assertEquals(0, parts[0][3].toInt())
+        assertContentEquals("Мама".toByteArray(), parts[0].copyOfRange(5, 5 + "Мама".toByteArray().size))
+        assertEquals(1, parts[1][3].toInt())
+        assertContentEquals("+79123456789".toByteArray(), parts[1].copyOfRange(5, 17))
+        assertEquals(20, parts[1].size)
+
+        val longName = "ОченьДлинноеИмяКонтакта1234567890"
+        val many = NpCommands.contactPackets(1, longName, "1")
+        assertEquals(4, many.size)
+        assertEquals(listOf(0, 2, 3, 1), many.map { it[3].toInt() })
+    }
+
+    @Test
     fun `notification settings round-trip`() {
         val cfg = NpNotificationSettings(whatsapp = true, call = true, sms = false, other = true, lightScreen = true, hrDurationMin = 45)
         val bytes = NpCommands.notificationSettings(cfg)
