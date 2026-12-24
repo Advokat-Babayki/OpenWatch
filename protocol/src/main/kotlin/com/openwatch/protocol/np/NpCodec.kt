@@ -33,6 +33,7 @@ object Np {
     const val OP_FIND_PHONE = 0x53
     const val OP_CALL_ACTION = 0x55
     const val OP_MEASURE = 0x60
+    const val OP_CONTACTS = 0x66
     const val OP_READ_SETTINGS = 0x62
     const val OP_DIAL_INFO = 0x67
     const val OP_TEMP_MEASURE = 0x6A
@@ -200,7 +201,7 @@ object NpCommands {
     /**
      * Контакт: 20-байтные пакеты [66, idx_hi, idx_lo, field, 0, до 15 байт UTF-8].
      * field: 0 — имя ч.1, 2 — имя ч.2, 3 — имя ч.3, 1 — телефон. Имя до 45 байт, телефон до 15.
-     * После каждого пакета часы отвечают (66 <status>); status=1 — можно следующий контакт.
+     * После пакетов контакта часы отвечают [66, idx_hi, idx_lo, status]; status=1 — можно следующий.
      */
     fun contactPackets(index: Int, name: String, phone: String): List<ByteArray> {
         val packets = ArrayList<ByteArray>()
@@ -496,6 +497,10 @@ object NpParsers {
         if (data.size >= 2 && u(data, 0) == Np.RSP_BATTERY) u(data, 1) else null
 
     fun parseTimeAck(data: ByteArray): Boolean = data.isNotEmpty() && u(data, 0) == Np.RSP_TIME
+
+    /** 66 <idx_hi> <idx_lo> <status> — ответ на контакт; 1 — принят, можно следующий. */
+    fun parseContactAck(data: ByteArray): Int? =
+        if (data.size >= 4 && u(data, 0) == Np.OP_CONTACTS) u(data, 3) else null
 
     fun parseWeatherAck(data: ByteArray): Boolean = data.isNotEmpty() && u(data, 0) == Np.RSP_WEATHER_ACK
 

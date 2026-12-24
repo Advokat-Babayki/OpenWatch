@@ -128,6 +128,14 @@ class NpCodecTest {
     }
 
     @Test
+    fun `contact ack has index and status at byte 3`() {
+        assertEquals(1, NpParsers.parseContactAck(Np.parseBytes("66 00 00 01")))
+        assertEquals(0, NpParsers.parseContactAck(Np.parseBytes("66 00 01 00")))
+        assertNull(NpParsers.parseContactAck(Np.parseBytes("66 01")))
+        assertNull(NpParsers.parseContactAck(Np.parseBytes("73 00 01 01")))
+    }
+
+    @Test
     fun `notification settings round-trip`() {
         val cfg = NpNotificationSettings(whatsapp = true, call = true, sms = false, other = true, lightScreen = true, hrDurationMin = 45)
         val bytes = NpCommands.notificationSettings(cfg)

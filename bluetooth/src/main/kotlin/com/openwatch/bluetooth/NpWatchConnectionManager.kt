@@ -1019,12 +1019,12 @@ class NpWatchConnectionManager(
             }
             val frames = exchange(
                 frames = NpCommands.contactPackets(index, contact.name, contact.number),
-                match = { (it[0].toInt() and 0xFF) == 0x66 },
-                done = { it.size >= 2 },
+                match = { NpParsers.parseContactAck(it) != null },
+                done = { true },
                 timeoutMs = 2_500,
             ) ?: return CommandOutcome.Failed("write failed")
             if (frames.isEmpty()) return CommandOutcome.Timeout
-            val status = frames.last().getOrNull(1)?.toInt()?.and(0xFF) ?: 0
+            val status = NpParsers.parseContactAck(frames.last()) ?: 0
             if (status != 1) return CommandOutcome.Failed("контакт ${index + 1} отклонён ($status)")
         }
         return CommandOutcome.Acked(0x66, 1)
