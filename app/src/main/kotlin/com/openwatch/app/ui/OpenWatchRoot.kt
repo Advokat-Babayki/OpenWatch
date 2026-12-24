@@ -201,26 +201,12 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
             modifier = Modifier.padding(innerPadding),
         ) {
             composable("home") {
-                if (watchKind == com.openwatch.core.WatchKind.VBAND) {
-                    VbandHomeScreen(
-                        state = state,
-                        battery = battery,
-                        info = info,
-                        snapshot = snapshot,
-                        onOpenScan = {
-                            showScan = true
-                            requireBle { viewModel.startScan() }
-                        },
-                        onFind = viewModel::findWatch,
-                        onReconnect = { requireBle { viewModel.reconnect() } },
-                        onRefresh = viewModel::refreshAllData,
-                        onStartMeasurement = viewModel::vbandStartMeasurement,
-                    )
-                } else HomeScreen(
+                HomeScreen(
                     state = state,
                     battery = battery,
                     info = info,
                     snapshot = snapshot,
+                    maxAlarms = if (watchKind == com.openwatch.core.WatchKind.VBAND) 3 else 5,
                     onOpenScan = {
                         showScan = true
                         requireBle { viewModel.startScan() }
@@ -237,7 +223,6 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     state = state,
                     battery = battery,
                     info = info,
-                    showContacts = watchKind != com.openwatch.core.WatchKind.VBAND,
                     onOpenScan = {
                         showScan = true
                         requireBle { viewModel.startScan() }
@@ -265,12 +250,8 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                 )
             }
             composable("health") {
-                if (watchKind == com.openwatch.core.WatchKind.VBAND) {
-                    VbandHealthScreen(
-                        snapshot = snapshot,
-                        onStartMeasurement = viewModel::vbandStartMeasurement,
-                    )
-                } else HealthScreen(
+                val tempRunning = snapshot.vband?.measurement?.let { it.type == 5 && it.running } == true
+                HealthScreen(
                     connected = connected,
                     stepGoal = settings.stepGoal,
                     heartActive = heartActive,
@@ -294,12 +275,20 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     onStopSpo2 = viewModel::stopSpo2,
                     onStartBloodPressure = viewModel::startBloodPressure,
                     onStopBloodPressure = viewModel::stopBloodPressure,
+                    temperature = snapshot.vband?.temperatureDay?.records?.lastOrNull()?.celsius,
+                    temperatureMeasuring = tempRunning,
+                    onToggleTemperature = if (watchKind == com.openwatch.core.WatchKind.VBAND) {
+                        { viewModel.vbandStartMeasurement(5, !tempRunning) }
+                    } else {
+                        null
+                    },
                 )
             }
             composable("contacts") {
                 ContactsScreen(
                     contacts = settings.contacts,
                     connected = connected,
+                    sosEnabled = watchKind != com.openwatch.core.WatchKind.VBAND,
                     onAdd = viewModel::addContact,
                     onDelete = viewModel::deleteContact,
                     onSync = viewModel::syncContacts,
@@ -319,6 +308,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                         onAlarmName = viewModel::vbandSetAlarmName,
                         onSelectDial = viewModel::vbandSelectDial,
                         onSetUnits = viewModel::vbandSetUnits,
+                        onSet24Hour = viewModel::apply24Hour,
                         onDisconnectReminder = viewModel::vbandSetDisconnectReminder,
                         onTempMonitoring = viewModel::vbandSetTemperatureMonitoring,
                         onProfile = viewModel::vbandApplyProfile,

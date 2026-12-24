@@ -80,6 +80,9 @@ fun HealthScreen(
     onStopSpo2: () -> Unit,
     onStartBloodPressure: () -> Unit,
     onStopBloodPressure: () -> Unit,
+    temperature: Double? = null,
+    temperatureMeasuring: Boolean = false,
+    onToggleTemperature: (() -> Unit)? = null,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -199,6 +202,30 @@ fun HealthScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (onToggleTemperature != null) {
+            item {
+                SectionCard(title = stringResource(R.string.temperature_title)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = temperature?.let { "%.1f °C".format(it) } ?: "—",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (temperatureMeasuring) {
+                            OutlinedButton(onClick = onToggleTemperature, enabled = connected) {
+                                Text(stringResource(R.string.stop))
+                            }
+                        } else {
+                            Button(onClick = onToggleTemperature, enabled = connected) {
+                                Text(stringResource(R.string.temperature_measure))
                             }
                         }
                     }

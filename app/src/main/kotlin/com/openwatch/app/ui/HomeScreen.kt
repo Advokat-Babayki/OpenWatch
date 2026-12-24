@@ -60,6 +60,7 @@ fun HomeScreen(
     battery: BatteryState?,
     info: DeviceInfo?,
     snapshot: WatchSnapshot,
+    maxAlarms: Int = 5,
     onOpenScan: () -> Unit,
     onFind: () -> Unit,
     onReconnect: () -> Unit,
@@ -97,7 +98,7 @@ fun HomeScreen(
                                 editIndex = null
                                 editorOpen = true
                             },
-                            enabled = alarms.size < 5,
+                            enabled = alarms.size < maxAlarms,
                         ) {
                             Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))

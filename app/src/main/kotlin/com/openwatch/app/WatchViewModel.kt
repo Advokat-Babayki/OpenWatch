@@ -208,9 +208,7 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val saved = appSettings.awaitSettings()
             watch.select(saved.watchKind)
-            if (saved.autoConnect && saved.lastAddress != null &&
-                watch.state.value.status == ConnectionStatus.IDLE
-            ) {
+            if (saved.autoConnect && saved.lastAddress != null) {
                 runCatching { WatchService.start(getApplication<Application>()) }
                 runCatching { watch.connect(saved.lastAddress, saved.lastName) }
             }
@@ -507,7 +505,8 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addAlarm(hour: Int, minute: Int, daysMask: Int) {
         val current = watch.snapshot.value.alarms?.alarms.orEmpty()
-        if (current.size >= 5) {
+        val maxAlarms = if (watchKind.value == WatchKind.VBAND) 3 else 5
+        if (current.size >= maxAlarms) {
             viewModelScope.launch {
                 _messages.emit(getApplication<Application>().getString(R.string.msg_alarms_max))
             }

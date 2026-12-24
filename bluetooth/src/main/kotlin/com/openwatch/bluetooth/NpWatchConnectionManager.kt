@@ -519,9 +519,7 @@ class NpWatchConnectionManager(
             val today = LocalDate.now()
             val settings = WatchSettingsInfo(
                 rawHex = vb.reminders?.rawHex ?: "",
-                stepGoal = vb.profile?.goalSteps ?: stepGoal,
-                languageCode = language,
-                hour24 = hour24,
+                stepGoal = vb.profile?.goalSteps,
                 metricUnits = vb.metricUnits,
                 dnd = vb.reminders?.let {
                     WindowSetting(if (it.dndEnabled) 1 else 0, it.dndStartMinutes, it.dndEndMinutes)

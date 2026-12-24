@@ -74,7 +74,14 @@ class SwitchWatchDevice(
     /** Switch the active protocol manager. Disconnects the previous one. */
     fun select(kind: WatchKind) {
         if (_kind.value == kind) return
-        runCatching { active.disconnect() }
+        val previous = active
+        if (previous.state.value.status !in setOf(
+                com.openwatch.core.ConnectionStatus.IDLE,
+                com.openwatch.core.ConnectionStatus.DISCONNECTED,
+            )
+        ) {
+            runCatching { previous.disconnect() }
+        }
         _kind.value = kind
     }
 

@@ -38,6 +38,7 @@ import com.openwatch.core.Contact
 fun ContactsScreen(
     contacts: List<Contact>,
     connected: Boolean,
+    sosEnabled: Boolean = true,
     onAdd: (String, String) -> Unit,
     onDelete: (Int) -> Unit,
     onSync: () -> Unit,
@@ -86,8 +87,10 @@ fun ContactsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        OutlinedButton(onClick = { onSos(contact) }, enabled = connected) {
-                            Text(stringResource(R.string.sos_button))
+                        if (sosEnabled) {
+                            OutlinedButton(onClick = { onSos(contact) }, enabled = connected) {
+                                Text(stringResource(R.string.sos_button))
+                            }
                         }
                         IconButton(onClick = { onDelete(index) }) {
                             Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))

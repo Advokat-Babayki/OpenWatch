@@ -11,23 +11,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.BatteryFull
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -35,370 +24,21 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.openwatch.app.AppSettings
 import com.openwatch.app.WeatherStatus
-import com.openwatch.core.BatteryState
-import com.openwatch.core.ConnectionState
-import com.openwatch.core.ConnectionStatus
-import com.openwatch.core.DeviceInfo
 import com.openwatch.core.VbandAlarm
-import com.openwatch.core.VbandMeasurement
 import com.openwatch.core.VbandNotificationSettings
 import com.openwatch.core.VbandReminders
 import com.openwatch.core.WatchSnapshot
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private fun clock(totalMinutes: Int): String = "%02d:%02d".format(totalMinutes / 60, totalMinutes % 60)
-
-private fun recordTime(seconds: Long): String =
-    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(seconds * 1000))
-
-@Composable
-private fun StatCard(title: String, value: String, subtitle: String, modifier: Modifier = Modifier) {
-    Card(
-        modifier = modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun VbandConnectionCard(
-    state: ConnectionState,
-    battery: BatteryState?,
-    info: DeviceInfo?,
-    onOpenScan: () -> Unit,
-    onFind: () -> Unit,
-    onReconnect: () -> Unit,
-    onRefresh: () -> Unit,
-) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-    ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = state.deviceName ?: "V Band",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = info?.firmware?.let { "V Band · прошивка $it" } ?: "Nopointer / V Band",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-                    )
-                }
-                StatusBadge(state.status)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.BatteryFull, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text(
-                    text = battery?.percent?.let { "$it%" } ?: "заряд —",
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.Medium,
-                )
-                Spacer(Modifier.weight(1f))
-                if (state.status == ConnectionStatus.READY) {
-                    TextButton(onClick = onRefresh) { Text("Обновить") }
-                }
-            }
-            state.reason?.takeIf { state.status != ConnectionStatus.READY }?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onOpenScan, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Часы")
-                }
-                OutlinedButton(onClick = onReconnect, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Подключить")
-                }
-                OutlinedButton(onClick = onFind, enabled = state.status == ConnectionStatus.READY) {
-                    Text("Найти")
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun VbandHomeScreen(
-    state: ConnectionState,
-    battery: BatteryState?,
-    info: DeviceInfo?,
-    snapshot: WatchSnapshot,
-    onOpenScan: () -> Unit,
-    onFind: () -> Unit,
-    onReconnect: () -> Unit,
-    onRefresh: () -> Unit,
-    onStartMeasurement: (Int, Boolean) -> Unit,
-) {
-    val vband = snapshot.vband
-    val steps = vband?.stepsToday?.steps ?: vband?.stepsDay?.totalSteps ?: snapshot.activity?.totalSteps ?: 0
-    val distance = vband?.stepsToday?.distanceMeters ?: vband?.stepsDay?.totalDistanceMeters ?: 0
-    val calories = vband?.stepsToday?.calories ?: vband?.stepsDay?.totalCalories ?: 0
-    val sleep = vband?.sleepDay
-    val measurement = vband?.measurement
-    val connected = state.status == ConnectionStatus.READY
-
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item {
-            VbandConnectionCard(state, battery, info, onOpenScan, onFind, onReconnect, onRefresh)
-        }
-        item {
-            SectionCard(title = "Активность за сегодня") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatCard("Шаги", steps.toString(), "шагов сегодня", Modifier.weight(1f))
-                    StatCard("Км", "%.2f".format(distance / 1000.0), "$calories ккал", Modifier.weight(1f))
-                }
-                val goal = vband?.profile?.goalSteps ?: 8000
-                if (goal > 0) {
-                    LinearProgressIndicator(
-                        progress = { (steps.toFloat() / goal).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                val stepsDay = vband?.stepsDay
-                if (stepsDay?.records?.isNotEmpty() == true) {
-                    Text(
-                        "По часам: " + stepsDay.records.joinToString(", ") { r -> "${r.hour}:00 — ${r.steps}" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-        item {
-            SectionCard(title = "Сон") {
-                if (sleep == null || sleep.records.isEmpty()) {
-                    Text(
-                        "За сегодня данных сна нет",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StatCard("Всего", "${sleep.totalMinutes} мин", "", Modifier.weight(1f))
-                        StatCard("Глубокий", "${sleep.deepMinutes} мин", "лёгкий ${sleep.lightMinutes}", Modifier.weight(1f))
-                        StatCard("Бодрств.", "${sleep.awakeMinutes} мин", "REM ${sleep.remMinutes}", Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-        item {
-            SectionCard(title = "Пульс, давление, SpO₂") {
-                val m = measurement
-                if (m == null || (m.heartRate == null && m.bpHigh == null && m.spo2 == null)) {
-                    Text(
-                        "Нажмите «Измерить», чтобы снять показатели",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StatCard("Пульс", m.heartRate?.toString() ?: "—", "уд/мин", Modifier.weight(1f))
-                        StatCard("Давление", if (m.bpHigh != null && m.bpLow != null) "${m.bpHigh}/${m.bpLow}" else "—", "мм рт. ст.", Modifier.weight(1f))
-                        StatCard("SpO₂", m.spo2?.let { "$it%" } ?: "—", "", Modifier.weight(1f))
-                    }
-                }
-                MeasurementButtons(connected, measurement, onStartMeasurement)
-            }
-        }
-        item {
-            SectionCard(title = "Температура") {
-                val tempRec = vband?.temperatureDay?.records?.lastOrNull()
-                Text(
-                    text = tempRec?.let { "%.1f °C".format(it.celsius) } ?: "Нет данных",
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                if (connected) {
-                    OutlinedButton(onClick = { onStartMeasurement(5, measurement?.type != 5 || !measurement.running) }) {
-                        Text(if (measurement?.type == 5 && measurement.running) "Остановить" else "Измерить температуру")
-                    }
-                }
-            }
-        }
-        item {
-            SectionCard(title = "Быстрые действия") {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(
-                        onClick = { onStartMeasurement(0, true) },
-                        enabled = connected,
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Пульс") }
-                    Button(
-                        onClick = { onStartMeasurement(1, true) },
-                        enabled = connected,
-                        modifier = Modifier.weight(1f),
-                    ) { Text("Давление") }
-                    Button(
-                        onClick = { onStartMeasurement(2, true) },
-                        enabled = connected,
-                        modifier = Modifier.weight(1f),
-                    ) { Text("SpO₂") }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MeasurementButtons(
-    connected: Boolean,
-    measurement: VbandMeasurement?,
-    onStartMeasurement: (Int, Boolean) -> Unit,
-) {
-    val running = measurement?.running == true
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val run: (Int) -> Unit = { type -> onStartMeasurement(type, true) }
-        val stop: (Int) -> Unit = { type -> onStartMeasurement(type, false) }
-        OutlinedButton(onClick = { if (running) stop(measurement.type ?: 0) else run(0) }, enabled = connected) {
-            Text(if (running) "Стоп" else "Пульс")
-        }
-        OutlinedButton(onClick = { run(1) }, enabled = connected) { Text("Давление") }
-        OutlinedButton(onClick = { run(2) }, enabled = connected) { Text("SpO₂") }
-        OutlinedButton(onClick = { run(3) }, enabled = connected) { Text("Всё") }
-    }
-}
-
-@Composable
-fun VbandHealthScreen(
-    snapshot: WatchSnapshot,
-    onStartMeasurement: (Int, Boolean) -> Unit,
-) {
-    val vband = snapshot.vband
-    val measurement = vband?.measurement
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        item {
-            SectionCard(title = "Измерения") {
-                val m = measurement
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatCard("Пульс", m?.heartRate?.toString() ?: "—", "уд/мин", Modifier.weight(1f))
-                    StatCard("Давление", if (m?.bpHigh != null && m.bpLow != null) "${m.bpHigh}/${m.bpLow}" else "—", "мм рт. ст.", Modifier.weight(1f))
-                    StatCard("SpO₂", m?.spo2?.let { "$it%" } ?: "—", "", Modifier.weight(1f))
-                }
-                if (m?.avgHeartRate != null) {
-                    Text(
-                        "Средний пульс ${m.avgHeartRate}, макс ${m.maxHeartRate ?: "—"}, мин ${m.minHeartRate ?: "—"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (m?.running == true) {
-                    Text("Идёт измерение…", color = MaterialTheme.colorScheme.primary)
-                }
-                MeasurementButtons(connected = true, measurement = m, onStartMeasurement = onStartMeasurement)
-            }
-        }
-        item {
-            SectionCard(title = "История здоровья за сегодня") {
-                val records = vband?.healthDay?.records.orEmpty()
-                if (records.isEmpty()) {
-                    EmptyHint("За сегодня записей нет. Часы сохраняют измерения в течение дня.")
-                } else {
-                    records.forEach { r ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Text(recordTime(r.timeRaw), modifier = Modifier.width(60.dp), style = MaterialTheme.typography.labelMedium)
-                            Text(
-                                buildString {
-                                    if (r.heartRate > 0) append("пульс ${r.heartRate}  ")
-                                    if (r.bpHigh > 0) append("АД ${r.bpHigh}/${r.bpLow}  ")
-                                    if (r.spo2 > 0) append("SpO₂ ${r.spo2}%")
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            SectionCard(title = "Шаги по часам") {
-                val records = vband?.stepsDay?.records.orEmpty()
-                if (records.isEmpty()) {
-                    EmptyHint("За сегодня шагов пока нет")
-                } else {
-                    records.forEach { r ->
-                        Row(Modifier.fillMaxWidth()) {
-                            Text("${r.hour}:00", modifier = Modifier.width(60.dp), style = MaterialTheme.typography.labelMedium)
-                            Text("${r.steps} шагов · ${r.distanceMeters} м · ${r.calories} ккал", style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            SectionCard(title = "Сон за сегодня") {
-                val sleep = vband?.sleepDay
-                if (sleep == null || sleep.records.isEmpty()) {
-                    EmptyHint("Данных сна нет")
-                } else {
-                    Text(
-                        "Всего ${sleep.totalMinutes} мин · глубокий ${sleep.deepMinutes} · лёгкий ${sleep.lightMinutes} · бодрствование ${sleep.awakeMinutes} · REM ${sleep.remMinutes}",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    sleep.records.takeLast(20).forEach { rec ->
-                        val label = when (rec.type) {
-                            1 -> "глубокий"
-                            2 -> "лёгкий"
-                            3 -> "бодрствование"
-                            4 -> "REM"
-                            else -> "сон"
-                        }
-                        Row(Modifier.fillMaxWidth()) {
-                            Text(recordTime(rec.timeRaw), modifier = Modifier.width(60.dp), style = MaterialTheme.typography.labelMedium)
-                            Text("$label · ${rec.minutes} мин", style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            SectionCard(title = "Температура тела") {
-                val records = vband?.temperatureDay?.records.orEmpty()
-                if (records.isEmpty()) {
-                    EmptyHint("За сегодня измерений температуры нет")
-                } else {
-                    records.forEach { r ->
-                        Row(Modifier.fillMaxWidth()) {
-                            Text(recordTime(r.timeRaw), modifier = Modifier.width(60.dp), style = MaterialTheme.typography.labelMedium)
-                            Text("%.1f °C".format(r.celsius), style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -413,6 +53,7 @@ fun VbandSettingsScreen(
     onAlarmName: (Int, String) -> Unit,
     onSelectDial: (Int) -> Unit,
     onSetUnits: (Boolean) -> Unit,
+    onSet24Hour: (Boolean) -> Unit,
     onDisconnectReminder: (Boolean) -> Unit,
     onTempMonitoring: (Boolean, Int) -> Unit,
     onProfile: (Int, Int, Int, Int, Int) -> Unit,
@@ -627,6 +268,14 @@ fun VbandSettingsScreen(
                         checked = settings.metricUnits,
                         enabled = connected,
                         onCheckedChange = { onSetUnits(it) },
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("24-часовой формат", modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = settings.use24Hour,
+                        enabled = connected,
+                        onCheckedChange = { onSet24Hour(it) },
                     )
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

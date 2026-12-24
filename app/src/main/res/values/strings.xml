@@ -206,6 +206,8 @@
     <string name="sleep_deep">Deep</string>
     <string name="sleep_light">Light</string>
     <string name="sleep_awake">Awake</string>
+    <string name="temperature_title">Temperature</string>
+    <string name="temperature_measure">Measure temperature</string>
     <string name="heart_history">Heart rate history</string>
     <string name="pressure_history">Blood pressure history</string>
     <string name="spo2_history">SpO2 history</string>

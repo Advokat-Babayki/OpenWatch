@@ -206,6 +206,8 @@
     <string name="sleep_deep">Глубокий</string>
     <string name="sleep_light">Лёгкий</string>
     <string name="sleep_awake">Бодрствование</string>
+    <string name="temperature_title">Температура</string>
+    <string name="temperature_measure">Измерить температуру</string>
     <string name="heart_history">История пульса</string>
     <string name="pressure_history">История давления</string>
     <string name="spo2_history">История SpO2</string>

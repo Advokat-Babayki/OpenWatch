@@ -36,7 +36,6 @@ fun DeviceScreen(
     state: ConnectionState,
     battery: BatteryState?,
     info: DeviceInfo?,
-    showContacts: Boolean = true,
     onOpenScan: () -> Unit = {},
     onFind: () -> Unit,
     onOpenCamera: () -> Unit,
@@ -88,10 +87,8 @@ fun DeviceScreen(
                     OutlinedButton(onClick = onOpenCamera, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.camera_title))
                     }
-                    if (showContacts) {
-                        OutlinedButton(onClick = onOpenContacts, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.contacts_open))
-                        }
+                    OutlinedButton(onClick = onOpenContacts, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.contacts_open))
                     }
                     OutlinedButton(onClick = onReconnect, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
