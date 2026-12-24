@@ -184,6 +184,8 @@ class AppContainer(application: Application) {
                 FileLog.append("${entry.direction} ${entry.label} ${entry.hex}".trim())
             }
         }
+        // До создания UI (например, после процесса из уведомления) активный протокол берём из настроек.
+        scope.launch { watch.select(settings.awaitSettings().watchKind) }
     }
 
     fun clearLogs() {
