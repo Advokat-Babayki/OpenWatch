@@ -157,7 +157,7 @@ UUID `6E40FF02/FF03` из строк APK — это OTA-сервис HTX (`Sampl
   [8] hadCustomBg, [9] currentCustomType, [10..11] supportDialMode, [12..15] moreDialBinSizeMax,
   [16] dialShape, [17] wallpaperLocation`.
 - `62 05` → `E2 05` (текущий/всего, см. выше), запись `02 05 <last> <temp> <dlh>`.
-- `69 <style> <dateSwitch>` — `packDialStyle`; `69` + 18 байт — `packCustomBackground`.
+- `69 <style> <dateSwitch>` — `packDialStyle` (3 байта); `69` + 18 байт — `packCustomBackground`.
 - Передача картинки (когда включён `isSupportMTUChange`; у U77Plus флаг = 0):
   - RGB/фон: старт `38 ...` (`38 FF FE 00 E8` при MTU), чанки `38 <idx_hi> <idx_lo> <data...>`
     (до 232 байт), конец `38 FF FF 00`; без MTU — `68` + чанки/конец.
@@ -165,8 +165,14 @@ UUID `6E40FF02/FF03` из строк APK — это OTA-сервис HTX (`Sampl
   - QR: `3A`/`3B` (тип 0/1) — старт `op FF FE <contentType>`, чанки
     `op <seq_hi> <seq_lo> <16 байт>`, конец `op FF FF`.
   - `32 1B` — отдельный поток BIN (тип 1) с 4-байтовым размером.
-- У U77Plus по `83`: `customDial=1`, `moreDial=0`, `MTUChange=0`; живая загрузка циферблата
-  не проверялась.
+- **Живая загрузка своего фона на U77Plus** (V Band 1.2.1_68, HCI-лог KM4 2026-12-25,
+  подробнее — [vband-custom-dial.md](vband-custom-dial.md)): 240×240 RGB565 LE = 115 200
+  байт, 7200 чанков по 16 байт Write Command'ом в `FC20`:
+  `68 <idx_be16> <16 байт> 00` (последний `00` — padding 20-байтного буфера). ACK на чанки
+  часы не шлют: приложение идёт дальше по локальному колбэку записи (~60 чанков/с, ~120 с).
+  Финал: `68 FF FF 00` → `69 <style> <dateSwitch>` (в логе `69 00 00`), ответы часов
+  `E8 FF FF 01` и `E9 01`; приложение `E9` не разбирает и через 5 с повторяет `69 00 00`
+  Write Request'ом, получая `E9 01` ещё раз. `02 05`/`67`/`0F` после загрузки не нужны.
 
 ### Контакты (из APK: `DevContactsUtils`, `DevDataBaleUtils.createContactSingle`)
 
