@@ -1018,22 +1018,8 @@ class NpWatchConnectionManager(
 
     override suspend fun syncContacts(contacts: List<Contact>): CommandOutcome {
         if (_state.value.status != ConnectionStatus.READY) return CommandOutcome.NotConnected
-        if (contacts.size > 50) return CommandOutcome.Failed("V Band поддерживает до 50 контактов")
-        for ((index, contact) in contacts.withIndex()) {
-            if (contact.number.toByteArray(Charsets.UTF_8).size > 15) {
-                return CommandOutcome.Failed("V Band: телефон не длиннее 15 байт")
-            }
-            val frames = exchange(
-                frames = NpCommands.contactPackets(index, contact.name, contact.number),
-                match = { NpParsers.parseContactAck(it) != null },
-                done = { true },
-                timeoutMs = 2_500,
-            ) ?: return CommandOutcome.Failed("write failed")
-            if (frames.isEmpty()) return CommandOutcome.Timeout
-            val status = NpParsers.parseContactAck(frames.last()) ?: 0
-            if (status != 1) return CommandOutcome.Failed("контакт ${index + 1} отклонён ($status)")
-        }
-        return CommandOutcome.Acked(0x66, 1)
+        // U77Plus advertises sync contacts in 83 but ignores 0x66 (official V Band gets no ack either).
+        return CommandOutcome.Failed("V Band: firmware does not accept contacts")
     }
 
     // ---- History streams ----

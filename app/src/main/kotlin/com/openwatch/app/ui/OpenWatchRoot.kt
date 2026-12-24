@@ -289,6 +289,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     contacts = settings.contacts,
                     connected = connected,
                     sosEnabled = watchKind != com.openwatch.core.WatchKind.VBAND,
+                    syncSupported = watchKind != com.openwatch.core.WatchKind.VBAND,
                     onAdd = viewModel::addContact,
                     onDelete = viewModel::deleteContact,
                     onSync = viewModel::syncContacts,

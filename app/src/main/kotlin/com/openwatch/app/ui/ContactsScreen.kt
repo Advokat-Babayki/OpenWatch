@@ -39,6 +39,7 @@ fun ContactsScreen(
     contacts: List<Contact>,
     connected: Boolean,
     sosEnabled: Boolean = true,
+    syncSupported: Boolean = true,
     onAdd: (String, String) -> Unit,
     onDelete: (Int) -> Unit,
     onSync: () -> Unit,
@@ -53,9 +54,9 @@ fun ContactsScreen(
         item {
             SectionCard {
                 Text(
-                    text = stringResource(R.string.contacts_hint),
+                    text = stringResource(if (syncSupported) R.string.contacts_hint else R.string.contacts_sync_unsupported),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (syncSupported) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
@@ -67,7 +68,11 @@ fun ContactsScreen(
                         Spacer(Modifier.width(4.dp))
                         Text(stringResource(R.string.add_contact))
                     }
-                    OutlinedButton(onClick = onSync, enabled = connected, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(
+                        onClick = onSync,
+                        enabled = connected && syncSupported,
+                        modifier = Modifier.weight(1f),
+                    ) {
                         Text(stringResource(R.string.sync_contacts))
                     }
                 }
