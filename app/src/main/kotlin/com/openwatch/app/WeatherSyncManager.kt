@@ -1,7 +1,7 @@
 package com.openwatch.app
 
 import android.content.Context
-import com.openwatch.bluetooth.WatchConnectionManager
+import com.openwatch.core.WatchDevice
 import com.openwatch.core.CommandOutcome
 import com.openwatch.core.ConnectionStatus
 import kotlinx.coroutines.CoroutineScope
@@ -25,7 +25,7 @@ class WeatherSyncManager(
     private val context: Context,
     private val scope: CoroutineScope,
     private val settings: SettingsStore,
-    private val watch: WatchConnectionManager,
+    private val watch: WatchDevice,
 ) {
     private companion object {
         const val REFRESH_AFTER_MS = 60 * 60_000L

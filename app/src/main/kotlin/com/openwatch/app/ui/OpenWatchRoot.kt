@@ -63,6 +63,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
     val scope = rememberCoroutineScope()
 
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val watchKind by viewModel.watchKind.collectAsStateWithLifecycle()
     val battery by viewModel.battery.collectAsStateWithLifecycle()
     val info by viewModel.info.collectAsStateWithLifecycle()
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
@@ -200,7 +201,22 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
             modifier = Modifier.padding(innerPadding),
         ) {
             composable("home") {
-                HomeScreen(
+                if (watchKind == com.openwatch.core.WatchKind.VBAND) {
+                    VbandHomeScreen(
+                        state = state,
+                        battery = battery,
+                        info = info,
+                        snapshot = snapshot,
+                        onOpenScan = {
+                            showScan = true
+                            requireBle { viewModel.startScan() }
+                        },
+                        onFind = viewModel::findWatch,
+                        onReconnect = { requireBle { viewModel.reconnect() } },
+                        onRefresh = viewModel::refreshAllData,
+                        onStartMeasurement = viewModel::vbandStartMeasurement,
+                    )
+                } else HomeScreen(
                     state = state,
                     battery = battery,
                     info = info,
@@ -221,6 +237,11 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     state = state,
                     battery = battery,
                     info = info,
+                    showContacts = watchKind != com.openwatch.core.WatchKind.VBAND,
+                    onOpenScan = {
+                        showScan = true
+                        requireBle { viewModel.startScan() }
+                    },
                     onFind = viewModel::findWatch,
                     onOpenCamera = viewModel::openCamera,
                     onOpenContacts = { navController.navigate("contacts") },
@@ -244,7 +265,12 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                 )
             }
             composable("health") {
-                HealthScreen(
+                if (watchKind == com.openwatch.core.WatchKind.VBAND) {
+                    VbandHealthScreen(
+                        snapshot = snapshot,
+                        onStartMeasurement = viewModel::vbandStartMeasurement,
+                    )
+                } else HealthScreen(
                     connected = connected,
                     stepGoal = settings.stepGoal,
                     heartActive = heartActive,
@@ -281,7 +307,26 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                 )
             }
             composable("settings") {
-                SettingsScreen(
+                if (watchKind == com.openwatch.core.WatchKind.VBAND) {
+                    VbandSettingsScreen(
+                        settings = settings,
+                        snapshot = snapshot,
+                        connected = connected,
+                        weatherStatus = weatherStatus,
+                        onWriteNotifications = viewModel::vbandWriteNotificationSettings,
+                        onWriteReminders = viewModel::vbandWriteReminders,
+                        onWriteAlarms = viewModel::vbandWriteAlarms,
+                        onAlarmName = viewModel::vbandSetAlarmName,
+                        onSelectDial = viewModel::vbandSelectDial,
+                        onSetUnits = viewModel::vbandSetUnits,
+                        onDisconnectReminder = viewModel::vbandSetDisconnectReminder,
+                        onTempMonitoring = viewModel::vbandSetTemperatureMonitoring,
+                        onProfile = viewModel::vbandApplyProfile,
+                        onSendNotification = viewModel::vbandSendNotification,
+                        onSetDialStyle = viewModel::vbandSetDialStyle,
+                        onSyncWeather = viewModel::syncWeather,
+                    )
+                } else SettingsScreen(
                     settings = settings,
                     snapshot = snapshot,
                     connected = connected,

@@ -266,6 +266,7 @@ data class WatchSnapshot(
     val otaIdentity: OtaIdentityInfo? = null,
     val productIdentity: ProductIdentityInfo? = null,
     val rawResults: Map<String, String> = emptyMap(),
+    val vband: VbandSnapshot? = null,
     val updatedAt: Long = 0L,
     /** Time of the last 05/02 activity frame, not the time of the last generic query. */
     val activityUpdatedAt: Long? = null,

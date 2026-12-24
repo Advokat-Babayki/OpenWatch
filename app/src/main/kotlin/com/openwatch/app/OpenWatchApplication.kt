@@ -168,7 +168,9 @@ class OpenWatchApplication : Application() {
 class AppContainer(application: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings = SettingsStore(application, scope)
-    val watch = com.openwatch.bluetooth.WatchConnectionManager(application, scope)
+    val hryWatch = com.openwatch.bluetooth.WatchConnectionManager(application, scope)
+    val npWatch = com.openwatch.bluetooth.NpWatchConnectionManager(application, scope)
+    val watch = com.openwatch.bluetooth.SwitchWatchDevice(hryWatch, npWatch, scope)
     val weather = WeatherSyncManager(application, scope, settings, watch)
     val scanner = com.openwatch.bluetooth.WatchScanner(application)
 

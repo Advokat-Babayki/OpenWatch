@@ -11,8 +11,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Vibration
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +36,8 @@ fun DeviceScreen(
     state: ConnectionState,
     battery: BatteryState?,
     info: DeviceInfo?,
+    showContacts: Boolean = true,
+    onOpenScan: () -> Unit = {},
     onFind: () -> Unit,
     onOpenCamera: () -> Unit,
     onOpenContacts: () -> Unit,
@@ -63,6 +67,16 @@ fun DeviceScreen(
             }
         }
 
+        item {
+            SectionCard {
+                Button(onClick = onOpenScan, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Поиск часов")
+                }
+            }
+        }
+
         if (connected) {
             item {
                 SectionCard {
@@ -74,8 +88,10 @@ fun DeviceScreen(
                     OutlinedButton(onClick = onOpenCamera, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.camera_title))
                     }
-                    OutlinedButton(onClick = onOpenContacts, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.contacts_open))
+                    if (showContacts) {
+                        OutlinedButton(onClick = onOpenContacts, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(R.string.contacts_open))
+                        }
                     }
                     OutlinedButton(onClick = onReconnect, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))

@@ -7,6 +7,7 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import com.openwatch.core.ScannedWatch
+import com.openwatch.core.WatchKind
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -28,16 +29,19 @@ class WatchScanner(private val context: Context) {
         val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
                 val device = result.device
+                val record = result.scanRecord
                 val name = runCatching { device.name }.getOrNull()
-                    ?: result.scanRecord?.deviceName
+                    ?: record?.deviceName
                 if (name.isNullOrBlank()) return
                 if (!seen.add(device.address)) return
+                val vband = isVBand(name, record?.serviceUuids?.map { it.uuid }, record?.bytes)
                 trySend(
                     ScannedWatch(
                         address = device.address,
                         name = name,
                         rssi = result.rssi,
-                        likelyHryFine = isLikelyHryFine(name),
+                        likelyHryFine = !vband && isLikelyHryFine(name),
+                        kind = if (vband) WatchKind.VBAND else WatchKind.HRYFINE,
                     ),
                 )
             }
@@ -61,6 +65,18 @@ class WatchScanner(private val context: Context) {
             timeout.cancel()
             runCatching { scanner.stopScan(callback) }
         }
+    }
+
+    /** U77Plus advertises 6E40FC00 in the scan response and company id 0x0016; some builds only the name. */
+    private fun isVBand(name: String, serviceUuids: List<java.util.UUID>?, raw: ByteArray?): Boolean {
+        if (serviceUuids?.any { it.toString().startsWith("6e40fc00") } == true) return true
+        if (raw != null) {
+            for (i in 0 until raw.size - 1) {
+                if (raw[i].toInt() and 0xFF == 0x16 && raw[i + 1].toInt() and 0xFF == 0x00) return true
+            }
+        }
+        val upper = name.uppercase()
+        return upper.startsWith("U77") || upper.contains("V BAND")
     }
 
     private fun isLikelyHryFine(name: String): Boolean {

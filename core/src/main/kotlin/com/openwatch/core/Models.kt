@@ -30,6 +30,7 @@ data class ScannedWatch(
     val name: String,
     val rssi: Int,
     val likelyHryFine: Boolean,
+    val kind: WatchKind = WatchKind.HRYFINE,
 )
 
 data class GattDescriptorInfo(
