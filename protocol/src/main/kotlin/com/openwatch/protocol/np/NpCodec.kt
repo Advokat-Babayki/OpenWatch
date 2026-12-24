@@ -248,6 +248,10 @@ object NpCommands {
     fun dialSelect(last: Int, temp: Int = 0, dlh: Int = 0): ByteArray =
         byteArrayOf(0x02, 0x05, last.toByte(), temp.toByte(), dlh.toByte())
 
+    /** 69 <style> <dateSwitch> — стиль циферблата и показ даты. */
+    fun dialStyle(style: Int, dateSwitch: Boolean): ByteArray =
+        byteArrayOf(0x69, style.toByte(), (if (dateSwitch) 1 else 0).toByte())
+
     /**
      * Погода: 18 байт [05, день0(7), день1(5), день2(5)]:
      * день0: code, signT, |t|, signMin, |min|, signMax, |max|; дни 1-2: code, signMin, |min|, signMax, |max|.
@@ -506,9 +510,10 @@ object NpParsers {
     }
 
     fun parseSleep(data: ByteArray): NpSleepDay? {
-        if (data.size < 9 || u(data, 0) != Np.RSP_SLEEP) return null
+        if (data.size < 3 || u(data, 0) != Np.RSP_SLEEP) return null
         val end = be16(data, 1) == 0xFFFF
         val records = ArrayList<NpSleepRecord>()
+        if (end) return NpSleepDay(records, true)
         for (offset in intArrayOf(3, 9)) {
             if (data.size < offset + 6) break
             val ts = be32(data, offset)
@@ -520,9 +525,10 @@ object NpParsers {
     }
 
     fun parseHealth(data: ByteArray): NpHealthDay? {
-        if (data.size < 11 || u(data, 0) != Np.RSP_HEALTH) return null
+        if (data.size < 3 || u(data, 0) != Np.RSP_HEALTH) return null
         val end = be16(data, 1) == 0xFFFF
         val records = ArrayList<NpHealthRecord>()
+        if (end) return NpHealthDay(records, true)
         for (offset in intArrayOf(3, 11)) {
             if (data.size < offset + 8) break
             val ts = be32(data, offset)
@@ -533,17 +539,19 @@ object NpParsers {
         return NpHealthDay(records, end)
     }
 
+    /** 9A <timestamp BE4><temp×10 BE2> ... — записи с [1]; [1..2]==FFFF — конец дня. */
     fun parseTemp(data: ByteArray): NpTempDay? {
         if (data.size < 3 || u(data, 0) != Np.RSP_TEMP_HISTORY) return null
         val end = be16(data, 1) == 0xFFFF
         val records = ArrayList<NpTempRecord>()
-        var offset = 3
+        if (end) return NpTempDay(records, true)
+        var offset = 1
         while (data.size >= offset + 6) {
             val ts = be32(data, offset)
             if (ts != 0L) records.add(NpTempRecord(ts, be16(data, offset + 4) / 10.0))
             offset += 6
         }
-        return NpTempDay(records, end)
+        return NpTempDay(records, false)
     }
 
     /** E0 <type> <state>. */

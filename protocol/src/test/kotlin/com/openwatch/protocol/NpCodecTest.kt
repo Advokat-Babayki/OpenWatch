@@ -274,6 +274,8 @@ class NpCodecTest {
         val end = assertNotNull(NpParsers.parseSleep(Np.parseBytes("95 FF FF 00000000 00 00 00000000 00 00")))
         assertTrue(end.endOfDay)
         assertTrue(end.records.isEmpty())
+        val shortEnd = assertNotNull(NpParsers.parseSleep(Np.parseBytes("95 FF FF")))
+        assertTrue(shortEnd.endOfDay)
     }
 
     @Test
@@ -287,11 +289,13 @@ class NpCodecTest {
         assertEquals(80, d.records[0].bpLow)
         assertEquals(98, d.records[0].spo2)
         assertEquals(74, d.records[1].heartRate)
+        val shortEnd = assertNotNull(NpParsers.parseHealth(Np.parseBytes("96 FF FF")))
+        assertTrue(shortEnd.endOfDay)
     }
 
     @Test
     fun `temp history parses 6-byte records and end marker`() {
-        val d = assertNotNull(NpParsers.parseTemp(Np.parseBytes("9A 00 00 6B2D79C0 0168 6B2D7A00 0163")))
+        val d = assertNotNull(NpParsers.parseTemp(Np.parseBytes("9A 6B2D79C0 0168 6B2D7A00 0163")))
         assertFalse(d.endOfDay)
         assertEquals(2, d.records.size)
         assertEquals(36.0, d.records[0].temperatureC)
