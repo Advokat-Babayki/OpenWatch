@@ -306,6 +306,45 @@ object NpCommands {
 
 data class NpWeatherDay(val code: Int, val temperature: Int, val min: Int, val max: Int)
 
+/** Коды типов уведомлений V Band (73 <index> <type> ...). */
+object NpNotify {
+    const val CALL = 0
+    const val SMS = 1
+    const val WECHAT = 2
+    const val QQ = 3
+    const val FACEBOOK = 5
+    const val TWITTER = 6
+    const val WHATSAPP = 7
+    const val LINKEDIN = 8
+    const val SKYPE = 9
+    const val LINE = 10
+    const val KAKAO = 11
+    const val VIBER = 12
+    const val INSTAGRAM = 13
+    const val OTHER = 14
+    const val MESSENGER = 15
+    const val TELEGRAM = 16
+}
+
+/** WMO (Open-Meteo) → коды погоды V Band (AMap): 0阴 1晴 2多云 3阵雨 4雷阵雨 5雷雨 6大雨 7中雨 8小雨 9大雪 10中雪 11小雪 12雾 13霾. */
+object NpWeatherCodes {
+    fun code(wmo: Int): Int = when (wmo) {
+        0 -> 1
+        1, 2 -> 2
+        3 -> 0
+        45, 48 -> 12
+        51, 53, 55, 56, 57 -> 8
+        61, 63 -> 7
+        65, 66, 67, 82 -> 6
+        71 -> 11
+        73 -> 10
+        75, 77, 85, 86 -> 9
+        80, 81 -> 3
+        95, 96, 99 -> 4
+        else -> 2
+    }
+}
+
 /** Ответ 83: функции устройства (docs/vband-protocol.md §4). */
 data class NpFunctions(
     val deviceName: String = "",

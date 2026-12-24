@@ -186,6 +186,18 @@ class NpCodecTest {
     }
 
     @Test
+    fun `weather codes map WMO to V Band`() {
+        assertEquals(1, NpWeatherCodes.code(0))
+        assertEquals(2, NpWeatherCodes.code(2))
+        assertEquals(0, NpWeatherCodes.code(3))
+        assertEquals(8, NpWeatherCodes.code(55))
+        assertEquals(7, NpWeatherCodes.code(63))
+        assertEquals(6, NpWeatherCodes.code(65))
+        assertEquals(4, NpWeatherCodes.code(95))
+        assertEquals(12, NpWeatherCodes.code(45))
+    }
+
+    @Test
     fun `uvi and pressure frame`() {
         assertEquals("04 23 03 F5 00", Np.hex(NpCommands.uviPressure(3.5, 1013)))
     }
