@@ -305,8 +305,10 @@ class NpCodecTest {
 
     @Test
     fun `measurement responses parse`() {
-        val st = assertNotNull(NpParsers.parseMeasureStatus(Np.parseBytes("E0 00 01")))
-        assertEquals(0, st.type); assertEquals(1, st.state)
+        val st = assertNotNull(NpParsers.parseMeasureStatus(Np.parseBytes("E0 01 01")))
+        assertEquals(1, st.state); assertEquals(1, st.type)
+        val stStop = assertNotNull(NpParsers.parseMeasureStatus(Np.parseBytes("E0 00 01")))
+        assertEquals(0, stStop.state); assertEquals(1, stStop.type)
         val data = assertNotNull(NpParsers.parseMeasureData(Np.parseBytes("97 48 78 50 62")))
         assertEquals(72, data.heartRate); assertEquals(120, data.bpHigh); assertEquals(80, data.bpLow); assertEquals(98, data.spo2)
         val avg = assertNotNull(NpParsers.parseMeasureAvg(Np.parseBytes("E1 48 78 50 62 46 50 44")))

@@ -67,12 +67,12 @@ class WatchScanner(private val context: Context) {
         }
     }
 
-    /** U77Plus advertises 6E40FC00 in the scan response and company id 0x0016; some builds only the name. */
+    /** U77Plus: service 6E40FC00 в scan response, manufacturer data с company id 0x0016 (`FF 16 00`), имя U77*. */
     private fun isVBand(name: String, serviceUuids: List<java.util.UUID>?, raw: ByteArray?): Boolean {
         if (serviceUuids?.any { it.toString().startsWith("6e40fc00") } == true) return true
         if (raw != null) {
-            for (i in 0 until raw.size - 1) {
-                if (raw[i].toInt() and 0xFF == 0x16 && raw[i + 1].toInt() and 0xFF == 0x00) return true
+            for (i in 0 until raw.size - 2) {
+                if (raw[i].toInt() and 0xFF == 0xFF && raw[i + 1].toInt() and 0xFF == 0x16 && raw[i + 2].toInt() == 0x00) return true
             }
         }
         val upper = name.uppercase()

@@ -347,6 +347,20 @@ object NpWeatherCodes {
         95, 96, 99 -> 4
         else -> 2
     }
+
+    /** Коды HryFine (0 солнце, 1 облачно ночь, 2 облачно, 3 малооблачно, 4 снег, 5 дождь, 6 гроза, 7 зима, 8 ветер) → V Band. */
+    fun fromHryFine(code: Int): Int = when (code) {
+        0 -> 1
+        1 -> 2
+        2 -> 0
+        3 -> 2
+        4 -> 11
+        5 -> 8
+        6 -> 4
+        7 -> 9
+        8 -> 2
+        else -> 2
+    }
 }
 
 /** Ответ 83: функции устройства (docs/vband-protocol.md §4). */
@@ -455,7 +469,8 @@ data class NpTempRecord(val timestamp: Long, val temperatureC: Double)
 
 data class NpTempDay(val records: List<NpTempRecord>, val endOfDay: Boolean)
 
-data class NpMeasureStatus(val type: Int, val state: Int)
+/** Живой U77Plus: E0 <state> <type> (старт E0 01 01, стоп E0 00 01). */
+data class NpMeasureStatus(val state: Int, val type: Int)
 
 data class NpMeasureData(val heartRate: Int, val bpHigh: Int, val bpLow: Int, val spo2: Int)
 
@@ -513,7 +528,7 @@ object NpParsers {
         if (data.size < 3 || u(data, 0) != Np.RSP_SLEEP) return null
         val end = be16(data, 1) == 0xFFFF
         val records = ArrayList<NpSleepRecord>()
-        if (end) return NpSleepDay(records, true)
+        // DevSleepUtil.receiveData разбирает записи и из финального пакета (перед проверкой FFFF).
         for (offset in intArrayOf(3, 9)) {
             if (data.size < offset + 6) break
             val ts = be32(data, offset)
@@ -528,7 +543,6 @@ object NpParsers {
         if (data.size < 3 || u(data, 0) != Np.RSP_HEALTH) return null
         val end = be16(data, 1) == 0xFFFF
         val records = ArrayList<NpHealthRecord>()
-        if (end) return NpHealthDay(records, true)
         for (offset in intArrayOf(3, 11)) {
             if (data.size < offset + 8) break
             val ts = be32(data, offset)
@@ -554,9 +568,9 @@ object NpParsers {
         return NpTempDay(records, false)
     }
 
-    /** E0 <type> <state>. */
+    /** E0 <state> <type>. */
     fun parseMeasureStatus(data: ByteArray): NpMeasureStatus? =
-        if (data.size >= 3 && u(data, 0) == Np.RSP_MEASURE_STATUS) NpMeasureStatus(u(data, 1), u(data, 2)) else null
+        if (data.size >= 3 && u(data, 0) == Np.RSP_MEASURE_STATUS) NpMeasureStatus(state = u(data, 1), type = u(data, 2)) else null
 
     /** E1 <hr> <bpH> <bpL> <spo2> <avgHr> <maxHr> <minHr>. */
     fun parseMeasureAvg(data: ByteArray): NpMeasureAvg? =

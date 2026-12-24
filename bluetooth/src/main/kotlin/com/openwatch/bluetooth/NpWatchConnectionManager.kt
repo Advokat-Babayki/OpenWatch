@@ -60,6 +60,7 @@ import com.openwatch.protocol.NpAlarm
 import com.openwatch.protocol.NpCommands
 import com.openwatch.protocol.NpFunctions
 import com.openwatch.protocol.NpNotificationSettings
+import com.openwatch.protocol.NpWeatherCodes
 import com.openwatch.protocol.NpParsers
 import com.openwatch.protocol.NpRemindSettings
 import com.openwatch.protocol.NpWeatherDay
@@ -777,14 +778,14 @@ class NpWatchConnectionManager(
 
     override suspend fun pushWeather(spec: WeatherSpec): CommandOutcome {
         val payload = NpCommands.weather(
-            listOf(NpWeatherDay(spec.code, spec.currentTemp, spec.minTemp, spec.maxTemp)),
+            listOf(NpWeatherDay(NpWeatherCodes.fromHryFine(spec.code), spec.currentTemp, spec.minTemp, spec.maxTemp)),
         )
         return command(payload, 0x85, 3_000)
     }
 
     override suspend fun pushWeather7(days: List<DailyWeather>): CommandOutcome {
         val payload = NpCommands.weather(
-            days.take(3).map { NpWeatherDay(it.code, it.maxTemp, it.minTemp, it.maxTemp) },
+            days.take(3).map { NpWeatherDay(NpWeatherCodes.fromHryFine(it.code), it.maxTemp, it.minTemp, it.maxTemp) },
         )
         return command(payload, 0x85, 3_000)
     }
