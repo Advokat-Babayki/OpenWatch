@@ -507,8 +507,9 @@ class NpWatchConnectionManager(
                 scope.launch { writeRaw(NpCommands.findPhoneAck(value)) }
             }
             0x52 -> {
+                // Живой V Band: 52 01 от часов — «съёмка/камера»; считаем это открытием камеры, 52 00 — закрытие.
                 val value = frame.getOrNull(1)?.toInt()?.and(0xFF) ?: 0
-                if (value == 1) _events.tryEmit(WatchEvent.CameraCapture)
+                if (value == 1) _events.tryEmit(WatchEvent.CameraOpen)
                 else if (value == 0) _events.tryEmit(WatchEvent.CameraClose)
             }
         }
