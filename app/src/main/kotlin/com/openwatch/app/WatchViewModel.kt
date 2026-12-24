@@ -976,6 +976,23 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
 
     fun vbandSelectDial(index: Int) = launchVband { container.npWatch.writeDialIndex(index) }
 
+    private val _dialUpload = MutableStateFlow<Pair<Int, Int>?>(null)
+    val dialUpload: StateFlow<Pair<Int, Int>?> = _dialUpload.asStateFlow()
+
+    /** Загрузить свой фон циферблата: готовый RGB565 LE width×height. */
+    fun vbandUploadDial(rgb565: ByteArray) {
+        if (watchKind.value != WatchKind.VBAND) return
+        if (_dialUpload.value != null) return
+        _dialUpload.value = 0 to com.openwatch.protocol.NpDialTransfer.chunkCount(rgb565.size)
+        viewModelScope.launch {
+            val outcome = runCatching {
+                container.npWatch.uploadDialImage(rgb565) { sent, total -> _dialUpload.value = sent to total }
+            }.getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            _dialUpload.value = null
+            _messages.emit(describe(outcome, "Циферблат загружен"))
+        }
+    }
+
     fun vbandSetDisconnectReminder(enabled: Boolean) =
         launchVband { container.npWatch.setDisconnectReminder(enabled) }
 

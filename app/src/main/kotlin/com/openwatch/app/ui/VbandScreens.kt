@@ -1,6 +1,12 @@
 package com.openwatch.app.ui
 
 import android.app.TimePickerDialog
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +23,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -39,6 +46,7 @@ import com.openwatch.core.VbandAlarm
 import com.openwatch.core.VbandNotificationSettings
 import com.openwatch.core.VbandReminders
 import com.openwatch.core.WatchSnapshot
+import com.openwatch.protocol.NpDialTransfer
 
 private fun clock(totalMinutes: Int): String = "%02d:%02d".format(totalMinutes / 60, totalMinutes % 60)
 
@@ -62,6 +70,8 @@ fun VbandSettingsScreen(
     onSendNotification: (Int, String) -> Unit,
     onSetDialStyle: (Int, Boolean) -> Unit,
     onSyncWeather: (String) -> Unit,
+    dialUpload: Pair<Int, Int>? = null,
+    onUploadDial: (ByteArray) -> Unit = {},
 ) {
     val vband = snapshot.vband
     val context = LocalContext.current
@@ -72,6 +82,13 @@ fun VbandSettingsScreen(
     }
     var alarmNameEdit by remember { mutableStateOf<Pair<Int, String>?>(null) }
     var cityText by remember(settings.weatherCity) { mutableStateOf(settings.weatherCity) }
+    val dialWidth = vband?.dialInfo?.width?.takeIf { it > 0 } ?: 240
+    val dialHeight = vband?.dialInfo?.height?.takeIf { it > 0 } ?: 240
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            runCatching { loadDialRgb565(context, uri, dialWidth, dialHeight) }.getOrNull()?.let(onUploadDial)
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -260,6 +277,30 @@ fun VbandSettingsScreen(
                     Text("Показывать дату", modifier = Modifier.weight(1f))
                     Switch(checked = (vband?.dialInfo?.imageType ?: 0) == 0, enabled = connected, onCheckedChange = { onSetDialStyle(0, it) })
                 }
+                Spacer(Modifier.width(1.dp))
+                if (dialUpload != null) {
+                    val (sent, total) = dialUpload
+                    LinearProgressIndicator(
+                        progress = { if (total > 0) sent.toFloat() / total else 0f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        "Загрузка своего фона: $sent / $total",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    OutlinedButton(
+                        onClick = { photoPicker.launch("image/*") },
+                        enabled = connected,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Свой фон: выбрать фото") }
+                    Text(
+                        "Фото обрежется по центру до ${dialWidth}×${dialHeight} и уйдёт на часы (~2 мин, не выключайте экран).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         item {
@@ -374,6 +415,28 @@ fun VbandSettingsScreen(
             dismissButton = { TextButton(onClick = { alarmNameEdit = null }) { Text("Отмена") } },
         )
     }
+}
+
+/** Центрированный кроп под квадрат/пропорции экрана часов и упаковка в RGB565 LE. */
+private fun loadDialRgb565(context: Context, uri: Uri, width: Int, height: Int): ByteArray {
+    val src = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+        ?: error("Не удалось открыть картинку")
+    val targetRatio = width.toFloat() / height.toFloat()
+    val srcRatio = src.width.toFloat() / src.height.toFloat()
+    val cropW: Int
+    val cropH: Int
+    if (srcRatio > targetRatio) {
+        cropH = src.height
+        cropW = (src.height * targetRatio).toInt().coerceAtLeast(1)
+    } else {
+        cropW = src.width
+        cropH = (src.width / targetRatio).toInt().coerceAtLeast(1)
+    }
+    val cropped = Bitmap.createBitmap(src, (src.width - cropW) / 2, (src.height - cropH) / 2, cropW, cropH)
+    val scaled = Bitmap.createScaledBitmap(cropped, width, height, true)
+    val pixels = IntArray(width * height)
+    scaled.getPixels(pixels, 0, width, 0, 0, width, height)
+    return NpDialTransfer.rgb565Le(pixels)
 }
 
 @Composable

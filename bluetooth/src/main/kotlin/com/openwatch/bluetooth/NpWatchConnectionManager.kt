@@ -58,6 +58,7 @@ import com.openwatch.core.WeatherSpec
 import com.openwatch.protocol.Np
 import com.openwatch.protocol.NpAlarm
 import com.openwatch.protocol.NpCommands
+import com.openwatch.protocol.NpDialTransfer
 import com.openwatch.protocol.NpFunctions
 import com.openwatch.protocol.NpNotificationSettings
 import com.openwatch.protocol.NpWeatherCodes
@@ -759,6 +760,58 @@ class NpWatchConnectionManager(
         readSettings(5)
         val actual = _snapshot.value.vband?.dialSelection?.current
         return if (actual == index) CommandOutcome.Acked(0x02, 5) else CommandOutcome.Failed("readback: $actual")
+    }
+
+    /**
+     * Загрузка своего фона циферблата (живой захват 25.12): RGB565 LE width×height,
+     * чанки 68 <idx> <16 байт> 00 подряд без ACK, потом 68 FF FF 00 → E8 FF FF 01 и
+     * 69 <style> <dateSwitch> → E9 01. Ориентировочно ~2–2,5 мин на 240×240.
+     */
+    suspend fun uploadDialImage(
+        rgb565: ByteArray,
+        style: Int = 0,
+        dateSwitch: Boolean = false,
+        onProgress: (sent: Int, total: Int) -> Unit = { _, _ -> },
+    ): CommandOutcome = cmdMutex.withLock {
+        val current = transport ?: return@withLock CommandOutcome.NotConnected
+        if (!current.isOpen) return@withLock CommandOutcome.NotConnected
+        val info = _snapshot.value.vband?.dialInfo
+        val width = info?.width?.takeIf { it > 0 } ?: 240
+        val height = info?.height?.takeIf { it > 0 } ?: 240
+        val expected = width * height * 2
+        if (rgb565.size != expected) {
+            return@withLock CommandOutcome.Failed("Нужно ${width}×${height} RGB565 ($expected байт)")
+        }
+        val total = NpDialTransfer.chunkCount(rgb565.size)
+        for (i in 0 until total) {
+            if (!current.write(NpDialTransfer.chunk(i, rgb565))) {
+                return@withLock CommandOutcome.Failed("запись оборвалась на чанке $i")
+            }
+            if (i % 60 == 0) onProgress(i, total)
+        }
+        onProgress(total, total)
+        val endAck = awaitReply(NpDialTransfer.endFrame(), { NpDialTransfer.isEndAck(it) }, 4_000)
+        if (!endAck) return@withLock CommandOutcome.Failed("нет ответа E8 на конец потока")
+        var styleAck = awaitReply(NpDialTransfer.styleFrame(style, dateSwitch), { NpDialTransfer.isStyleAck(it) }, 3_000)
+        if (!styleAck) {
+            delay(300)
+            styleAck = awaitReply(NpDialTransfer.styleFrame(style, dateSwitch), { NpDialTransfer.isStyleAck(it) }, 3_000)
+        }
+        return@withLock if (styleAck) CommandOutcome.Acked(0x68, 1) else CommandOutcome.Failed("нет ответа E9 на стиль")
+    }
+
+    /** Отправить кадр и дождаться ответа, подходящего под match (без захвата cmdMutex). */
+    private suspend fun awaitReply(payload: ByteArray, match: (ByteArray) -> Boolean, timeoutMs: Long): Boolean {
+        val current = transport ?: return false
+        if (!current.isOpen) return false
+        val pending = Awaiting(match, { true })
+        awaiting = pending
+        return try {
+            if (!current.write(payload)) return false
+            withTimeoutOrNull(timeoutMs) { pending.deferred.await() } != null
+        } finally {
+            if (awaiting === pending) awaiting = null
+        }
     }
 
     override suspend fun pushNotification(appType: Int, text: String): CommandOutcome {

@@ -79,6 +79,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
     val bloodPressureActive by viewModel.bloodPressureActive.collectAsStateWithLifecycle()
     val bloodPressure by viewModel.bloodPressure.collectAsStateWithLifecycle()
     val weatherStatus by viewModel.weatherStatus.collectAsStateWithLifecycle()
+    val dialUpload by viewModel.dialUpload.collectAsStateWithLifecycle()
 
     var showScan by remember { mutableStateOf(false) }
     var listenerEnabled by remember { mutableStateOf(false) }
@@ -316,6 +317,8 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                         onSendNotification = viewModel::vbandSendNotification,
                         onSetDialStyle = viewModel::vbandSetDialStyle,
                         onSyncWeather = viewModel::syncWeather,
+                        dialUpload = dialUpload,
+                        onUploadDial = viewModel::vbandUploadDial,
                     )
                 } else SettingsScreen(
                     settings = settings,
