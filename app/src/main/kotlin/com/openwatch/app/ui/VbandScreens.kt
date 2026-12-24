@@ -296,7 +296,7 @@ fun VbandSettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Свой фон: выбрать фото") }
                     Text(
-                        "Фото обрежется по центру до ${dialWidth}×${dialHeight} и уйдёт на часы (~2 мин, не выключайте экран).",
+                        "Фото обрежется по центру до ${dialWidth}×${dialHeight} и уйдёт на часы (~3 мин, не выключайте экран).",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
