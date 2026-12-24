@@ -687,7 +687,7 @@ class NpWatchConnectionManager(
             query("settings_$sub", withRetry { command(NpCommands.readSettings(sub), RSP_SETTINGS, 2_500, sub) })
         }
         query("dial_info", withRetry { command(NpCommands.dialInfo(), RSP_DIAL, 2_500) })
-        query("show_data", withRetry { command(NpCommands.today(), MEASURE_SHOW, 2_500) })
+        query("show_data", withRetry { command(NpCommands.today(), RSP_TODAY, 2_500) })
 
         val today = LocalDate.now()
         val stepsOutcome = readStepsDay(today).also { query("steps", it) }
@@ -730,7 +730,7 @@ class NpWatchConnectionManager(
         withRetry { command(NpCommands.dialInfo(), RSP_DIAL, 2_500) }
 
     private suspend fun readShowData(): CommandOutcome =
-        withRetry { command(NpCommands.today(), MEASURE_SHOW, 2_500) }
+        withRetry { command(NpCommands.today(), RSP_TODAY, 2_500) }
 
     override suspend fun requestActivity(): CommandOutcome = readStepsDay(LocalDate.now())
 
