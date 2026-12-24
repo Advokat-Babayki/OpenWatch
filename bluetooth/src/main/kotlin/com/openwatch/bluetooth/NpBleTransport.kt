@@ -183,7 +183,7 @@ class NpBleTransport(
             } else {
                 log(LogEntry.Direction.SYSTEM, "notify", "failed")
             }
-            if (Build.VERSION.SDK_INT < 34) {
+            if (true) { // Android 14+ тоже поддерживает requestMtu; без него на KM4 MTU остаётся 23
                 val waiter = CompletableDeferred<Int>()
                 mtuWaiter = waiter
                 val requested = runCatching { gatt.requestMtu(247) }.getOrDefault(false)

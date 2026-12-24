@@ -763,6 +763,11 @@ class NpWatchConnectionManager(
     override suspend fun pushNotification(appType: Int, text: String): CommandOutcome {
         val app = NotificationApp.entries.firstOrNull { it.id == appType } ?: NotificationApp.OTHER
         val type = vbandType(app)
+        // Часы показывают уведомление только если его тип включён в фильтрах E2 02.
+        val current = _snapshot.value.vband?.notificationSettings
+        if (current != null && !isVbandNotificationAllowed(current, type)) {
+            runCatching { writeNotificationSettings(allowVbandNotification(current, type)) }
+        }
         val blocks = NpCommands.notification(text, type)
         for (block in blocks) {
             if (!writeRaw(block)) return CommandOutcome.Failed("write failed")
@@ -1225,6 +1230,42 @@ class NpWatchConnectionManager(
         runCatching { appContext.unregisterReceiver(bluetoothReceiver) }
         teardown()
     }
+}
+
+private fun isVbandNotificationAllowed(s: VbandNotificationSettings, type: Int): Boolean = when (type) {
+    0 -> s.call
+    1 -> s.sms
+    2 -> s.wechat
+    3 -> s.qq
+    5 -> s.facebook
+    6 -> s.twitter
+    7 -> s.whatsapp
+    8 -> s.linkedin
+    9 -> s.skype
+    10 -> s.line
+    11 -> s.kakao
+    12 -> s.viber
+    13 -> s.instagram
+    15 -> s.messenger
+    else -> s.other
+}
+
+private fun allowVbandNotification(s: VbandNotificationSettings, type: Int): VbandNotificationSettings = when (type) {
+    0 -> s.copy(call = true)
+    1 -> s.copy(sms = true)
+    2 -> s.copy(wechat = true)
+    3 -> s.copy(qq = true)
+    5 -> s.copy(facebook = true)
+    6 -> s.copy(twitter = true)
+    7 -> s.copy(whatsapp = true)
+    8 -> s.copy(linkedin = true)
+    9 -> s.copy(skype = true)
+    10 -> s.copy(line = true)
+    11 -> s.copy(kakao = true)
+    12 -> s.copy(viber = true)
+    13 -> s.copy(instagram = true)
+    15 -> s.copy(messenger = true)
+    else -> s.copy(other = true)
 }
 
 private fun vbandType(app: NotificationApp): Int = when (app) {
