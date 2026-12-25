@@ -521,22 +521,6 @@ adb install -r dist/OpenWatch-0.1.0-debug.apk
 - Не проверено живьём: загрузка своего фона на Watch 10 Pro Max (часы не подключены),
   запрос `0F/06 01` и визуальное применение фона на экране.
 
-### 2026-12-25. v2.2.1: автожатие PAR под лимит часов
-
-- Как и официальное HryFine (`WatchFaceEditActivity.compressParData`), если PAR больше
-  лимита `0F/09`, фон пережимается JPEG с шагом качества 95..5 до попадания в лимит
-  (`HryFace.encodeBackgroundWithinLimit`, `jpegRoundTrip` в `WatchConnectionManager`);
-  RLE не пережимается.
-- Добавлены тесты на шаг качества, RLE-ветку и golden-совпадение PAR/RLE на целевом
-  размере 240×298 с x86-сборками вендора; JVM-тесты `:core:test :protocol:test` — 121,
-  0 падений; `:app:assembleDebug` успешен, APK установлен на KM4 (`versionName=2.2.1`,
-  `versionCode=9`).
-- Файл: `dist/OpenWatch-2.2.1-debug.apk` (18 259 637 байт,
-  SHA-256 `fa0081e7d7a3722dcdb667de7838d31adf7b78cf0c8bc03a01b59c1a59dcdfe3`), хэш
-  совпал с установленным на KM4 `base.apk`.
-- Не проверено живьём: загрузка своего фона на Watch 10 Pro Max (часы не подключены),
-  запрос `0F/06 01` и визуальное применение фона на экране.
-
 ### 2026-12-25. v2.2.1: автожатие PAR-фона HryFine под лимит 0F/09
 
 - Как в официальном HryFine (`WatchFaceEditActivity.compressParData`), если PAR больше
