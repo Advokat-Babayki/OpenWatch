@@ -765,7 +765,8 @@ class NpWatchConnectionManager(
     /**
      * Загрузка своего фона циферблата (живой захват 25.12): RGB565 LE width×height,
      * чанки 68 <idx> <16 байт> 00 подряд без ACK, потом 68 FF FF 00 → E8 FF FF 01 и
-     * 69 <style> <dateSwitch> → E9 01. Ориентировочно ~2–2,5 мин на 240×240.
+     * 69 <style> <dateSwitch> → E9 01. Живая загрузка 240×240 — ~3,3 мин (~28 мс/чанк
+     * из-за паузы 20 мс в NpBleTransport.write).
      */
     suspend fun uploadDialImage(
         rgb565: ByteArray,

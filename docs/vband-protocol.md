@@ -173,6 +173,8 @@ UUID `6E40FF02/FF03` из строк APK — это OTA-сервис HTX (`Sampl
   Финал: `68 FF FF 00` → `69 <style> <dateSwitch>` (в логе `69 00 00`), ответы часов
   `E8 FF FF 01` и `E9 01`; приложение `E9` не разбирает и через 5 с повторяет `69 00 00`
   Write Request'ом, получая `E9 01` ещё раз. `02 05`/`67`/`0F` после загрузки не нужны.
+- В OpenWatch 2.1.0 загрузка реализована (`NpDialTransfer`, `uploadDialImage`); живая
+  проверка на U77Plus — в [vband-custom-dial.md](vband-custom-dial.md).
 
 ### Контакты (из APK: `DevContactsUtils`, `DevDataBaleUtils.createContactSingle`)
 
