@@ -553,3 +553,23 @@ color=65535, aboveTime=4, belowTime=1, backgroundUpdate=2.
 - OTA-файлы (`FF00/FF01/FF02`): кадр `D5 main second stage 00 00 len_hi len_lo payload checksum`,
   данные `D6 + chunk`, CRC-8 полином `0x31`, ответы `0x81` (параметры MTU/интервал/группа/таймаут),
   `0x82` (группа), `0x83` (файл). Формат контактов: `MD5(body)` + `[count,0,0,0, ...]` + UTF-8 `name+number`.
+
+### 16.1. DIY-циферблат HryFine 3.8.26 — путь загрузки (статический разбор 2026-12-25)
+
+- В `WatchFaceEditActivity` после выбора фото приложение масштабирует его под разрешение
+  часов и сохраняет 24-битный BMP (`files/watch face/<ts>.bmp`).
+- Флаги `2A28` нашего Watch 10 Pro Max (`AA CF E0 81 ... 41 08 CF ...`):
+  `codeFormat=8` (байт 17), `is8Bytes=true` и `is565Bmp=true` (байт 18, биты 6/7),
+  `deviceResolutionRatio=16` (байт 16: `(0x41 & 0x3F) + 15`).
+- При `is565Bmp=true` фон кодируется `com.bluetrum.abpartool.ParTool.rawToPar(rawRGBA,
+  width, height, false, false, false)` (`libabpartool.so`, `raw_to_par`): контейнер
+  начинается с `PA` (`50 41`) и содержит заголовок с размерами/флагами и сжатые данные;
+  точная раскладка PAR и кодировщик не проверены. Для устройств без `is565Bmp`
+  используется RLE через `getPicLen`/`getPicData` (`libhello-libs.so` + `libbmp_rle.so`,
+  файл `watchBg.bin`).
+- Сохранение: сначала OTA-загрузка файла фона (`FF00`, `main=2`, `second=1` — совпадает
+  с `HryOta.MAIN_PAPER`), затем `0F/05` (`SettingIssuedUtils.setCustomWatchFace8`) 17 байт:
+  `[8 байт faceCode][timeX u16 BE][timeY u16 BE][color RGB565 u16 BE][aboveTime][belowTime][bgUpdate]`
+  (для 2-байтных кодов — 11 байт). После ACK `custom_watch_face_ack` настройки сохраняются.
+- В OpenWatch DIY-фон HryFine не реализован: нет кодировщика PAR/RLE и загрузки `watchBg.bin`;
+  лимит фона из `0F/09` — 102 400 байт.
