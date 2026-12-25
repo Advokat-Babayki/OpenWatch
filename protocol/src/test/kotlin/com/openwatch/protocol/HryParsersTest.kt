@@ -337,6 +337,18 @@ class HryParsersTest {
         assertEquals(102400L, parsed.backgroundLimitBytes)
         assertEquals(81920L, parsed.faceLimitBytes)
 
+        // 57-byte reply with count=4: the 5th slot holds the custom face code, limits are last.
+        val padded = Hry.parseHex(
+            "0400000001000004FD00000101000004EF000000010000050200000001000004FD" +
+                "00000001000004DD00000001000000000001900000014000",
+        )
+        val paddedParsed = HryParsers.watchFaces(padded, codeBytes = 8)
+        assertNotNull(paddedParsed)
+        assertEquals(4, paddedParsed.count)
+        assertEquals(4, paddedParsed.codes.size)
+        assertEquals(102400L, paddedParsed.backgroundLimitBytes)
+        assertEquals(81920L, paddedParsed.faceLimitBytes)
+
         val custom = Hry.parseHex("0000000100000000001E001EFFFF040102")
         val face = HryParsers.customFace(custom)
         assertNotNull(face)

@@ -85,28 +85,31 @@ object HryParsers {
 
     /**
      * 0F/09 installed-face block. The code width comes from 2A28 (2 or 8 bytes).
-     * The optional limits are two big-endian uint32 values after the code list.
+     * HryFine reads the two limits from the last 8 bytes; the code slots before them may be
+     * fixed at 5 even when count is smaller (observed 57-byte 0F/09 with count=4).
      */
     fun watchFaces(payload: ByteArray, codeBytes: Int = 8): WatchFaces? {
         if (codeBytes !in 1..8 || payload.size < 1 + codeBytes) return null
         val count = payload[0].toInt() and 0xFF
         val active = payload.copyOfRange(1, 1 + codeBytes).toHex()
-        val codeCount = count.coerceIn(0, 5)
+        val hasLimits = payload.size >= 1 + codeBytes + 8
+        val codesEnd = if (hasLimits) payload.size - 8 else payload.size
+        val codeCount = count.coerceIn(0, ((codesEnd - 1 - codeBytes) / codeBytes).coerceAtLeast(0))
         val codes = mutableListOf<String>()
         var offset = 1 + codeBytes
         repeat(codeCount) {
-            if (offset + codeBytes <= payload.size) {
+            if (offset + codeBytes <= codesEnd) {
                 codes += payload.copyOfRange(offset, offset + codeBytes).toHex()
             }
             offset += codeBytes
         }
-        val backgroundLimit = if (payload.size >= offset + 4) {
-            payload.copyOfRange(offset, offset + 4).toUnsignedLong()
+        val backgroundLimit = if (hasLimits) {
+            payload.copyOfRange(payload.size - 8, payload.size - 4).toUnsignedLong()
         } else {
             null
         }
-        val faceLimit = if (payload.size >= offset + 8) {
-            payload.copyOfRange(offset + 4, offset + 8).toUnsignedLong()
+        val faceLimit = if (hasLimits) {
+            payload.copyOfRange(payload.size - 4, payload.size).toUnsignedLong()
         } else {
             null
         }
