@@ -80,7 +80,7 @@ app (Compose, DataStore, сервисы)
 
 `core.WatchDevice` — единый интерфейс; `SwitchWatchDevice` направляет вызовы в
 `WatchConnectionManager` (HryFine) или `NpWatchConnectionManager` (V Band) по выбранной
-модели. Протоколы и модели не зависят от Android, тесты идут на JVM (113 тестов).
+модели. Протоколы и модели не зависят от Android, тесты идут на JVM (114 тестов).
 Подробнее: [docs/architecture.md](docs/architecture.md), [docs/vband-protocol.md](docs/vband-protocol.md).
 
 ## Сборка
