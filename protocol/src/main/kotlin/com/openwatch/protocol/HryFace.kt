@@ -19,6 +19,30 @@ object HryFace {
     ): ByteArray =
         if (is565Bmp) HryPar.encode(pixels, width, height) else HryRle.encode(pixels, width, height)
 
+    /**
+     * Official HryFine compresses PAR photos as JPEG in 5-point steps (95..5) until the
+     * encoded background fits 0F/09; RLE is sent as-is.
+     */
+    fun encodeBackgroundWithinLimit(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        is565Bmp: Boolean,
+        limitBytes: Long?,
+        recompressJpeg: (pixels: IntArray, quality: Int) -> IntArray,
+    ): ByteArray {
+        var current = pixels
+        var encoded = encodeBackground(current, width, height, is565Bmp)
+        if (!is565Bmp || limitBytes == null) return encoded
+        var quality = 100
+        while (encoded.size.toLong() > limitBytes && quality > 5) {
+            quality = (quality - 5).coerceAtLeast(5)
+            current = recompressJpeg(current, quality)
+            encoded = encodeBackground(current, width, height, is565Bmp)
+        }
+        return encoded
+    }
+
     /** Official HryFine 3.8.26 size table for the 2A28 resolution ratio. */
     fun screenSize(features: Features?): Pair<Int, Int> {
         val raw = features?.rawHex?.let { runCatching { Hry.parseHex(it) }.getOrNull() } ?: return 240 to 240

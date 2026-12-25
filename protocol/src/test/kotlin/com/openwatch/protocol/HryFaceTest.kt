@@ -49,6 +49,56 @@ class HryFaceTest {
     }
 
     @Test
+    fun `jpeg quality steps shrink PAR background until it fits`() {
+        val checker = IntArray(16) { if (it % 2 == 0) 0xFF0A141E.toInt() else 0xFF6496C8.toInt() }
+        val solid = IntArray(16) { 0xFF0A141E.toInt() }
+        val limit = HryPar.encode(solid, 4, 4).size.toLong()
+        assertTrue(HryPar.encode(checker, 4, 4).size.toLong() > limit)
+        val qualities = mutableListOf<Int>()
+        val fitted = HryFace.encodeBackgroundWithinLimit(checker, 4, 4, true, limit) { px, quality ->
+            qualities += quality
+            if (quality <= 90) solid else px
+        }
+        assertEquals(listOf(95, 90), qualities)
+        assertTrue(fitted.contentEquals(HryPar.encode(solid, 4, 4)))
+    }
+
+    @Test
+    fun `RLE background is not recompressed by PAR limit loop`() {
+        val pixels = IntArray(16) { if (it % 2 == 0) 0xFF0A141E.toInt() else 0xFF6496C8.toInt() }
+        val encoded = HryFace.encodeBackgroundWithinLimit(pixels, 4, 4, false, 1L) { _, _ ->
+            error("RLE branch must not compress")
+        }
+        assertTrue(encoded.contentEquals(HryRle.encode(pixels, 4, 4)))
+    }
+
+    @Test
+    fun `240x298 target screen matches vendor PAR and RLE encoders`() {
+        val width = 240
+        val height = 298
+        val pixels = IntArray(width * height) { i ->
+            val x = i % width
+            val y = i / width
+            val r = x * 255 / (width - 1)
+            val g = y * 255 / (height - 1)
+            val b = (x + y) * 255 / (width + height - 2)
+            (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+        }
+        assertEquals(
+            "10d0a06fbf46848245e1a79f5cbba7e85c7d06601957286faa43a54ad739852e",
+            sha256(HryPar.encode(pixels, width, height)),
+        )
+        assertEquals(
+            "e37b8ee3d18be649fe1fde04db9432dd21569a08f0befcf7dd2c5a1445c11216",
+            sha256(HryRle.encode(pixels, width, height)),
+        )
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+
+    @Test
     fun `builds 11-byte frame and parses custom face for 2-byte codes`() {
         val payload = Hry.parseHex("0102 001E 001E FFFF 04 01 01".replace(" ", ""))
         val info = HryParsers.customFace(payload, codeBytes = 2)

@@ -9,6 +9,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.core.content.ContextCompat
 import com.openwatch.core.ActivityDay
 import com.openwatch.core.AlarmWrite
@@ -830,16 +832,17 @@ class WatchConnectionManager(
             val currentSession = sessionOrNull() ?: return@withLock CommandOutcome.NotConnected
             val features = _features.value
             val codeBytes = if (features?.contains(Feature.CODE_8BYTES) == true) 8 else 2
+            val limit = _faces.value?.backgroundLimitBytes ?: _snapshot.value.faces?.backgroundLimitBytes
             val file = runCatching {
-                HryFace.encodeBackground(
+                HryFace.encodeBackgroundWithinLimit(
                     pixels,
                     width,
                     height,
                     is565Bmp = features?.contains(Feature.BMP_565) == true,
-                )
+                    limitBytes = limit,
+                ) { px, quality -> jpegRoundTrip(px, width, height, quality) }
             }.getOrElse { return@withLock CommandOutcome.Failed(it.message ?: "Не удалось закодировать фон") }
-            val limit = _faces.value?.backgroundLimitBytes ?: _snapshot.value.faces?.backgroundLimitBytes
-            if (limit != null && file.size > limit) {
+            if (limit != null && file.size.toLong() > limit) {
                 return@withLock CommandOutcome.Failed("Фон больше лимита часов: ${file.size} > $limit байт")
             }
             val infoOutcome = currentSession.execute(
@@ -888,6 +891,18 @@ class WatchConnectionManager(
                 watcher.cancel()
             }
         }
+    }
+
+    private fun jpegRoundTrip(pixels: IntArray, width: Int, height: Int, quality: Int): IntArray {
+        val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+        val bytes = java.io.ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, quality, bytes)
+        bitmap.recycle()
+        val decoded = BitmapFactory.decodeByteArray(bytes.toByteArray(), 0, bytes.size()) ?: return pixels
+        val result = IntArray(width * height)
+        decoded.getPixels(result, 0, width, 0, 0, width, height)
+        decoded.recycle()
+        return result
     }
 
     override suspend fun syncContacts(contacts: List<Contact>): CommandOutcome {
