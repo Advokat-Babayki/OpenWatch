@@ -509,3 +509,14 @@ adb install -r dist/OpenWatch-0.1.0-debug.apk
   и `:app:compileDebugKotlin` собираются. APK не пересобирался и не устанавливался;
   живая загрузка на Watch 10 Pro Max, запрос `0F/06` и визуальное применение фона не
   проверялись.
+
+### 2026-12-25. v2.2.0: сборка APK с HryFine DIY-фоном
+
+- Версия 2.2.0 (`versionCode=8`): HryFine DIY-фон (`HryFace`/`HryPar`/`HryRle`, загрузка
+  `0F/04` → `0F/05` → `0F/06` → OTA `main=2 second=1` и выбор фото в настройках) вошёл
+  в собранный APK. JVM-тесты `:core:test :protocol:test` — 118 тестов, 0 падений;
+  `:app:assembleDebug` успешен, APK установлен на KM4 (`versionName=2.2.0`, `versionCode=8`).
+- Файл: `dist/OpenWatch-2.2.0-debug.apk` (18 259 641 байт,
+  SHA-256 `d6af8854680e01af822ef755068a8ab5de8466b254f679fbcda619bdd47700ba`).
+- Не проверено живьём: загрузка своего фона на Watch 10 Pro Max (часы не подключены),
+  запрос `0F/06 01` и визуальное применение фона на экране.
