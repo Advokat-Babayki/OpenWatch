@@ -478,3 +478,14 @@ adb install -r dist/OpenWatch-0.1.0-debug.apk
 - JVM-тесты `:core:test :protocol:test` — 109 тестов, 0 падений. APK не пересобирался:
   к UI и загрузке кодировщик пока не подключён. DIY-фон HryFine целиком ещё не сделан:
   нет RLE-ветки, загрузки `watchBg.bin` и экрана выбора фото.
+
+### 2026-12-25. HryFine DIY-фон: кодировщик Bluetrum RLE в OpenWatch
+
+- Реализован `protocol/.../HryRle.kt`: `HryRle.encode(ARGB, width, height)` формирует
+  `watchBg.bin` (заголовок 16 байт, таблица общих RGB565-цветов, токены literal/run/
+  common-short/common-long) — ветка для устройств без `is565Bmp`.
+- Вывод сверен с x86-сборкой `libbmp_rle.so` (`bmp_rle_getpic_len/data`): совпадение
+  байт-в-байт на 4×4, 4×3, 511×1 и 240×240 (однотонный 472 байта, градиент 32896 байт);
+  golden-векторы и SHA-256 закреплены в `HryRleTest` (4 теста).
+- JVM-тесты `:core:test :protocol:test` — 113 тестов, 0 падений. APK не пересобирался;
+  DIY-фон HryFine ещё не собран целиком: нет загрузки `watchBg.bin` и UI.

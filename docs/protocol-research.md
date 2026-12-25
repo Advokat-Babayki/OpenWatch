@@ -578,6 +578,11 @@ color=65535, aboveTime=4, belowTime=1, backgroundUpdate=2.
   (для 2-байтных кодов — 11 байт). После ACK `custom_watch_face_ack` настройки сохраняются.
 - В OpenWatch кодировщик PAR реализован: `HryPar.encode(ARGB, width, height)` в
   `protocol`, байт-в-байт совпадает с `raw_to_par` (проверено на x86-сборке
-  `libabpartool.so`; golden-векторы в `HryParTest`, включая 240×240). DIY-фон HryFine
-  ещё не собран целиком: нет RLE-ветки, загрузки `watchBg.bin` и UI; лимит фона из
+  `libabpartool.so`; golden-векторы в `HryParTest`, включая 240×240).
+- RLE-ветка тоже реализована: `HryRle.encode(ARGB, width, height)` выдаёт `watchBg.bin`
+  (16-байтный заголовок `0x0A`, `2*commonCount`, width/height, длина потока, таблица
+  общих RGB565-цветов, поток токенов literal/run/common-short/common-long), байт-в-байт
+  совпадает с `bmp_rle_getpic_len/data` из x86-сборки `libbmp_rle.so`; golden-векторы
+  и хэши 240×240 (однотонный 472 байта, градиент 32896 байт) в `HryRleTest`.
+  DIY-фон HryFine ещё не собран целиком: нет загрузки `watchBg.bin` и UI; лимит фона из
   `0F/09` — 102 400 байт.
