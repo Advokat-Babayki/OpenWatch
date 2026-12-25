@@ -597,3 +597,8 @@ color=65535, aboveTime=4, belowTime=1, backgroundUpdate=2.
   JVM-тесты `:core:test :protocol:test` — 121 тест, 0 падений; APK 2.2.1 собран и
   установлен на KM4 (`dist/OpenWatch-2.2.1-debug.apk`), на живых часах загрузка фона
   ещё не проверялась.
+- Живая проверка 2.2.1 на Watch 10 Pro Max: `0F/04` → `0F/05` → `0F/06 01` → OTA
+  прошли, но часы отклонили вторую группу (`0x82` status 9). Причина: в HryFine
+  `OTAUtils.sendData` CRC-8 группы (`02`) считается заново на каждой группе, а CRC
+  файла (`03`) — накопительно по всему файлу; OpenWatch 2.2.1 слал накопительный CRC
+  и для группы. Исправлено в 2.2.2 (`HryOta.groupCrcs`, тест в `HryParsersTest`).

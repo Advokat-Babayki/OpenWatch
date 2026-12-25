@@ -968,19 +968,19 @@ class WatchConnectionManager(
             val chunks = file.toList().chunked(chunkSize).map { it.toByteArray() }
             val groupSize = params.groupPackets.coerceIn(1, 64)
             val intervalMs = params.sendIntervalMs.coerceIn(0, 500)
-            var crc = 0
+            var fileCrc = 0
             var index = 0
             while (index < chunks.size) {
                 val end = minOf(index + groupSize, chunks.size)
+                val (groupCrc, nextFileCrc) = HryOta.groupCrcs(fileCrc, chunks.subList(index, end))
                 for (i in index until end) {
-                    val chunk = chunks[i]
-                    crc = HryOta.crc8Update(crc, chunk)
-                    if (!currentTransport.writeOta(HryOta.dataFrame(chunk))) {
+                    if (!currentTransport.writeOta(HryOta.dataFrame(chunks[i]))) {
                         return CommandOutcome.Failed("OTA data write failed")
                     }
                     delay(if (intervalMs > 0) intervalMs.toLong() else 5L)
                 }
-                if (!currentTransport.writeOta(HryOta.groupCrc(main, second, crc))) {
+                fileCrc = nextFileCrc
+                if (!currentTransport.writeOta(HryOta.groupCrc(main, second, groupCrc))) {
                     return CommandOutcome.Failed("OTA group CRC write failed")
                 }
                 val group = awaitResponse(15_000) { it is OtaResponse.Group }
@@ -991,7 +991,7 @@ class WatchConnectionManager(
                 onProgress(index, chunks.size)
                 log(LogEntry.Direction.SYSTEM, "ota progress", "$index/${chunks.size}")
             }
-            if (!currentTransport.writeOta(HryOta.fileCrc(main, second, crc))) {
+            if (!currentTransport.writeOta(HryOta.fileCrc(main, second, fileCrc))) {
                 return CommandOutcome.Failed("OTA file CRC write failed")
             }
             val finish = awaitResponse(15_000) { it is OtaResponse.Finish }

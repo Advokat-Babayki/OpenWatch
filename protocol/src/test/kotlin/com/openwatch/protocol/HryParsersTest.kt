@@ -558,4 +558,17 @@ class HryParsersTest {
         assertTrue((OtaResponseAssembler().feed(groupOk).single() as OtaResponse.Group).ok)
     }
 
+    @Test
+    fun `ota group crc resets per group while file crc is cumulative`() {
+        assertEquals(0xA2, HryOta.crc8("123456789".toByteArray()))
+        val chunks = listOf(byteArrayOf(1, 2, 3), byteArrayOf(4, 5, 6), byteArrayOf(7, 8, 9))
+        val (group1, file1) = HryOta.groupCrcs(0, chunks.subList(0, 2))
+        assertEquals(HryOta.crc8(byteArrayOf(1, 2, 3, 4, 5, 6)), group1)
+        assertEquals(group1, file1)
+        val (group2, file2) = HryOta.groupCrcs(file1, chunks.subList(2, 3))
+        assertEquals(HryOta.crc8(byteArrayOf(7, 8, 9)), group2)
+        assertTrue(group2 != HryOta.crc8Update(file1, byteArrayOf(7, 8, 9)))
+        assertEquals(HryOta.crc8(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 9)), file2)
+    }
+
 }

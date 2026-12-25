@@ -68,6 +68,20 @@ object HryOta {
         return frame
     }
 
+    /**
+     * CRC-8 of one OTA group (reset for every group) and the cumulative file CRC-8,
+     * as HryFine OTAUtils.sendData: `02` carries its own group's CRC, `03` the whole file.
+     */
+    fun groupCrcs(fileCrc: Int, chunks: List<ByteArray>): Pair<Int, Int> {
+        var group = 0
+        var file = fileCrc
+        for (chunk in chunks) {
+            group = crc8Update(group, chunk)
+            file = crc8Update(file, chunk)
+        }
+        return group to file
+    }
+
     fun groupCrc(main: Int, second: Int, crc: Int): ByteArray =
         command(main, second, STAGE_GROUP_CRC, byteArrayOf(crc.toByte()))
 
