@@ -563,13 +563,21 @@ color=65535, aboveTime=4, belowTime=1, backgroundUpdate=2.
   `deviceResolutionRatio=16` (байт 16: `(0x41 & 0x3F) + 15`).
 - При `is565Bmp=true` фон кодируется `com.bluetrum.abpartool.ParTool.rawToPar(rawRGBA,
   width, height, false, false, false)` (`libabpartool.so`, `raw_to_par`): контейнер
-  начинается с `PA` (`50 41`) и содержит заголовок с размерами/флагами и сжатые данные;
-  точная раскладка PAR и кодировщик не проверены. Для устройств без `is565Bmp`
-  используется RLE через `getPicLen`/`getPicData` (`libhello-libs.so` + `libbmp_rle.so`,
-  файл `watchBg.bin`).
+  начинается с `PA` (`50 41`). Заголовок 16 байт: `PA`, байт 2 = 0, байт 3 = alpha,
+  `u16 LE width`, `u16 LE height`, байт 8 = tile (0 — построчно), байт 9 = `tableWidth`
+  (1–4), `u16 LE average` (средняя длина строки), 4 нулевых байта. Далее `height+1`
+  знаковых little-endian дельт по `tableWidth` байт: `offset[i] = delta[i] + average*i`.
+  Поток строки — RGB565: `0x00..0x7F` diff (`r5 += ((op>>5)&3)-2`, `g6 += ((op>>2)&7)-4`,
+  `b5 += (op&3)-2`), `0x80|n` run из n пикселей (`[alpha]` + `u16 LE RGB565`),
+  `0xC0|n` literal из n RGB565; для opaque каналы предумножаются на alpha
+  (`c*a*0x8081 >> 23`). Для устройств без `is565Bmp` используется RLE через
+  `getPicLen`/`getPicData` (`libhello-libs.so` + `libbmp_rle.so`, файл `watchBg.bin`).
 - Сохранение: сначала OTA-загрузка файла фона (`FF00`, `main=2`, `second=1` — совпадает
   с `HryOta.MAIN_PAPER`), затем `0F/05` (`SettingIssuedUtils.setCustomWatchFace8`) 17 байт:
   `[8 байт faceCode][timeX u16 BE][timeY u16 BE][color RGB565 u16 BE][aboveTime][belowTime][bgUpdate]`
   (для 2-байтных кодов — 11 байт). После ACK `custom_watch_face_ack` настройки сохраняются.
-- В OpenWatch DIY-фон HryFine не реализован: нет кодировщика PAR/RLE и загрузки `watchBg.bin`;
-  лимит фона из `0F/09` — 102 400 байт.
+- В OpenWatch кодировщик PAR реализован: `HryPar.encode(ARGB, width, height)` в
+  `protocol`, байт-в-байт совпадает с `raw_to_par` (проверено на x86-сборке
+  `libabpartool.so`; golden-векторы в `HryParTest`, включая 240×240). DIY-фон HryFine
+  ещё не собран целиком: нет RLE-ветки, загрузки `watchBg.bin` и UI; лимит фона из
+  `0F/09` — 102 400 байт.
