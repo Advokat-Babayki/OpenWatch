@@ -1,6 +1,9 @@
 package com.openwatch.app.ui
 
 import android.app.TimePickerDialog
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,6 +31,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -83,7 +87,18 @@ fun SettingsScreen(
     weatherStatus: WeatherStatus,
     onSyncWeather: (String) -> Unit,
     onDisconnect: () -> Unit,
+    faceUpload: Pair<Int, Int>? = null,
+    faceSize: Pair<Int, Int> = 240 to 240,
+    onUploadFace: (IntArray, Int, Int) -> Unit = { _, _, _ -> },
 ) {
+    val context = LocalContext.current
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            val (width, height) = faceSize
+            runCatching { loadImagePixels(context, uri, width, height) }.getOrNull()
+                ?.let { onUploadFace(it, width, height) }
+        }
+    }
     var languageDialog by remember { mutableStateOf(false) }
     var goalText by remember(settings.stepGoal) { mutableStateOf(settings.stepGoal.toString()) }
     var cityText by remember(settings.weatherCity) { mutableStateOf(settings.weatherCity) }
@@ -292,6 +307,35 @@ fun SettingsScreen(
                             }
                         },
                         enabled = connected,
+                    )
+                }
+            }
+        }
+
+        item {
+            SectionCard(title = "Свой фон циферблата") {
+                if (faceUpload != null) {
+                    val (sent, total) = faceUpload
+                    LinearProgressIndicator(
+                        progress = { if (total > 0) sent.toFloat() / total else 0f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        "Загрузка своего фона: $sent / $total",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    val (width, height) = faceSize
+                    OutlinedButton(
+                        onClick = { photoPicker.launch("image/*") },
+                        enabled = connected,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Свой фон: выбрать фото") }
+                    Text(
+                        "Фото обрежется по центру до ${width}×${height} и уйдёт на часы; не выключайте экран.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

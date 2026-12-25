@@ -31,6 +31,7 @@ import com.openwatch.core.WatchFaces
 import com.openwatch.core.WatchSnapshot
 import com.openwatch.protocol.Hry
 import com.openwatch.protocol.HryCommands
+import com.openwatch.protocol.HryFace
 import com.openwatch.protocol.HryFrame
 import com.openwatch.protocol.HryOta
 import com.openwatch.protocol.HryParsers
@@ -39,6 +40,7 @@ import com.openwatch.protocol.OtaResponseAssembler
 import com.openwatch.protocol.HrySession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -49,6 +51,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -806,6 +809,87 @@ class WatchConnectionManager(
     override suspend fun setSos(name: String, number: String): CommandOutcome =
         sessionOrNull()?.execute(HryCommands.setSos(name, number)) ?: CommandOutcome.NotConnected
 
+    /**
+     * HryFine DIY background: 0F/04 gives the face code/layout, 0F/05 with bgUpdate=1
+     * makes the watch request the file (0F/06 01), then FF00 main=2 second=1 uploads
+     * PAR (is565Bmp) or RLE watchBg.bin.
+     */
+    suspend fun uploadCustomFace(
+        pixels: IntArray,
+        width: Int,
+        height: Int,
+        onProgress: (sent: Int, total: Int) -> Unit = { _, _ -> },
+    ): CommandOutcome {
+        handshakeJob?.let { job ->
+            withTimeoutOrNull(20_000) { job.join() }
+            if (job.isActive) job.cancel()
+        }
+        return refreshMutex.withLock {
+            val currentTransport = transport ?: return@withLock CommandOutcome.NotConnected
+            if (_state.value.status != ConnectionStatus.READY) return@withLock CommandOutcome.NotConnected
+            val currentSession = sessionOrNull() ?: return@withLock CommandOutcome.NotConnected
+            val features = _features.value
+            val codeBytes = if (features?.contains(Feature.CODE_8BYTES) == true) 8 else 2
+            val file = runCatching {
+                HryFace.encodeBackground(
+                    pixels,
+                    width,
+                    height,
+                    is565Bmp = features?.contains(Feature.BMP_565) == true,
+                )
+            }.getOrElse { return@withLock CommandOutcome.Failed(it.message ?: "Не удалось закодировать фон") }
+            val limit = _faces.value?.backgroundLimitBytes ?: _snapshot.value.faces?.backgroundLimitBytes
+            if (limit != null && file.size > limit) {
+                return@withLock CommandOutcome.Failed("Фон больше лимита часов: ${file.size} > $limit байт")
+            }
+            val infoOutcome = currentSession.execute(
+                HryCommands.queryCustomFace(),
+                expectData = true,
+                timeoutMs = 5_000,
+            )
+            val info = (infoOutcome as? CommandOutcome.Data)
+                ?.let { HryParsers.customFace(it.payload, codeBytes) }
+            if (info == null) {
+                return@withLock if (infoOutcome is CommandOutcome.Data) {
+                    CommandOutcome.Failed("Некорректный ответ 0F/04")
+                } else {
+                    infoOutcome
+                }
+            }
+            val faceCode = runCatching { Hry.parseHex(info.faceCode) }.getOrNull()
+                ?: return@withLock CommandOutcome.Failed("Некорректный код циферблата")
+            val updateReady = CompletableDeferred<Unit>()
+            val watcher = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                currentSession.frames.firstOrNull { frame ->
+                    frame.command == Hry.CMD_FACE && frame.key == 0x06 &&
+                        ((frame.payload.firstOrNull()?.toInt() ?: -1) and 0xFF) == 1
+                }?.let { updateReady.complete(Unit) }
+            }
+            try {
+                val send = currentSession.execute(
+                    HryFace.setCustomFace(
+                        faceCode = faceCode,
+                        timeX = info.x,
+                        timeY = info.y,
+                        color = info.color,
+                        aboveTime = info.aboveTimeRaw,
+                        belowTime = info.belowTimeRaw,
+                        bgUpdate = 1,
+                        codeBytes = codeBytes,
+                    ),
+                )
+                if (!send.isSuccess) return@withLock send
+                if (withTimeoutOrNull(6_000) { updateReady.await() } == null) {
+                    return@withLock CommandOutcome.Failed("Часы не запросили загрузку фона (0F/06)")
+                }
+                onProgress(0, 1)
+                transferOtaFile(currentTransport, HryOta.MAIN_PAPER, 1, file, onProgress)
+            } finally {
+                watcher.cancel()
+            }
+        }
+    }
+
     override suspend fun syncContacts(contacts: List<Contact>): CommandOutcome {
         val file = runCatching {
             HryOta.buildContactsFile(contacts.map { it.name to it.number })
@@ -827,6 +911,7 @@ class WatchConnectionManager(
         main: Int,
         second: Int,
         file: ByteArray,
+        onProgress: (sent: Int, total: Int) -> Unit = { _, _ -> },
     ): CommandOutcome {
         val responses = Channel<OtaResponse>(Channel.UNLIMITED)
         val assembler = OtaResponseAssembler()
@@ -888,6 +973,7 @@ class WatchConnectionManager(
                 if (group !is OtaResponse.Group) return CommandOutcome.Timeout
                 if (!group.ok) return CommandOutcome.Failed("OTA group rejected ${group.error}")
                 index = end
+                onProgress(index, chunks.size)
                 log(LogEntry.Direction.SYSTEM, "ota progress", "$index/${chunks.size}")
             }
             if (!currentTransport.writeOta(HryOta.fileCrc(main, second, crc))) {

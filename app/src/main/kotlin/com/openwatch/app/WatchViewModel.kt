@@ -979,6 +979,25 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
     private val _dialUpload = MutableStateFlow<Pair<Int, Int>?>(null)
     val dialUpload: StateFlow<Pair<Int, Int>?> = _dialUpload.asStateFlow()
 
+    private val _faceUpload = MutableStateFlow<Pair<Int, Int>?>(null)
+    val faceUpload: StateFlow<Pair<Int, Int>?> = _faceUpload.asStateFlow()
+
+    /** HryFine DIY-фон: ARGB-пиксели width×height, кодирование и OTA внутри менеджера. */
+    fun hryUploadFace(pixels: IntArray, width: Int, height: Int) {
+        if (watchKind.value != WatchKind.HRYFINE) return
+        if (_faceUpload.value != null) return
+        _faceUpload.value = 0 to 1
+        viewModelScope.launch {
+            val outcome = runCatching {
+                container.hryWatch.uploadCustomFace(pixels, width, height) { sent, total ->
+                    _faceUpload.value = sent to total
+                }
+            }.getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            _faceUpload.value = null
+            _messages.emit(describe(outcome, "Свой фон загружен"))
+        }
+    }
+
     /** Загрузить свой фон циферблата: готовый RGB565 LE width×height. */
     fun vbandUploadDial(rgb565: ByteArray) {
         if (watchKind.value != WatchKind.VBAND) return

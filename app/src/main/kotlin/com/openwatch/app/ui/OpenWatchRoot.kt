@@ -80,6 +80,8 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
     val bloodPressure by viewModel.bloodPressure.collectAsStateWithLifecycle()
     val weatherStatus by viewModel.weatherStatus.collectAsStateWithLifecycle()
     val dialUpload by viewModel.dialUpload.collectAsStateWithLifecycle()
+    val faceUpload by viewModel.faceUpload.collectAsStateWithLifecycle()
+    val features by viewModel.features.collectAsStateWithLifecycle()
 
     var showScan by remember { mutableStateOf(false) }
     var listenerEnabled by remember { mutableStateOf(false) }
@@ -343,6 +345,9 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     weatherStatus = weatherStatus,
                     onSyncWeather = viewModel::syncWeather,
                     onDisconnect = viewModel::disconnect,
+                    faceUpload = faceUpload,
+                    faceSize = com.openwatch.protocol.HryFace.screenSize(features),
+                    onUploadFace = viewModel::hryUploadFace,
                 )
             }
         }

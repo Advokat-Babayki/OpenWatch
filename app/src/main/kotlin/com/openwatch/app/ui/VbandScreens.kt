@@ -418,7 +418,7 @@ fun VbandSettingsScreen(
 }
 
 /** Центрированный кроп под квадрат/пропорции экрана часов и упаковка в RGB565 LE. */
-private fun loadDialRgb565(context: Context, uri: Uri, width: Int, height: Int): ByteArray {
+internal fun loadImagePixels(context: Context, uri: Uri, width: Int, height: Int): IntArray {
     val src = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
         ?: error("Не удалось открыть картинку")
     val targetRatio = width.toFloat() / height.toFloat()
@@ -436,8 +436,11 @@ private fun loadDialRgb565(context: Context, uri: Uri, width: Int, height: Int):
     val scaled = Bitmap.createScaledBitmap(cropped, width, height, true)
     val pixels = IntArray(width * height)
     scaled.getPixels(pixels, 0, width, 0, 0, width, height)
-    return NpDialTransfer.rgb565Le(pixels)
+    return pixels
 }
+
+private fun loadDialRgb565(context: Context, uri: Uri, width: Int, height: Int): ByteArray =
+    NpDialTransfer.rgb565Le(loadImagePixels(context, uri, width, height))
 
 @Composable
 private fun ReminderBlock(

@@ -489,3 +489,23 @@ adb install -r dist/OpenWatch-0.1.0-debug.apk
   32896 байт); golden-векторы и SHA-256 закреплены в `HryRleTest` (5 тестов).
 - JVM-тесты `:core:test :protocol:test` — 114 тестов, 0 падений. APK не пересобирался;
   DIY-фон HryFine ещё не собран целиком: нет загрузки `watchBg.bin` и UI.
+
+### 2026-12-25. HryFine DIY-фон: загрузка фона и выбор фото
+
+- Реализован `protocol/.../HryFace.kt`: `encodeBackground` выбирает `HryPar` при
+  `is565Bmp` и `HryRle` иначе; `screenSize` повторяет таблицу разрешений HryFine 3.8.26
+  по `2A28` (для нашего `ratio=16` — 240×298); `setCustomFace` собирает `0F/05`
+  (17 байт для 8-байтных кодов, 11 для 2-байтных). `HryParsers.customFace` научился
+  2-байтной раскладке.
+- По декомпилированному APK уточнён порядок сохранения: после `0F/04` и `0F/05` с
+  `bgUpdate=1` часы шлют `0F/06` с `01`, и только затем идёт OTA `FF00` (`main=2`,
+  `second=1`); ранее в §16.1 порядок был описан наоборот.
+- В `WatchConnectionManager` добавлен `uploadCustomFace`: проверка лимита `0F/09`,
+  `0F/04` → `0F/05` (`bgUpdate=1`) → ожидание `0F/06 01` → OTA-загрузка с прогрессом.
+  В настройках HryFine — карточка «Свой фон циферблата» с выбором фото, центральным
+  кропом под размер экрана и прогрессом; общий `loadImagePixels` вынесен из V Band.
+  Golden-тесты в `HryFaceTest` (4 теста).
+- JVM-тесты `:core:test :protocol:test` — 118 тестов, 0 падений; `:bluetooth:compileDebugKotlin`
+  и `:app:compileDebugKotlin` собираются. APK не пересобирался и не устанавливался;
+  живая загрузка на Watch 10 Pro Max, запрос `0F/06` и визуальное применение фона не
+  проверялись.

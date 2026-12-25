@@ -533,17 +533,18 @@ object HryParsers {
         )
     }
 
-    fun customFace(payload: ByteArray): CustomFaceInfo? {
-        if (payload.size < 17) return null
+    fun customFace(payload: ByteArray, codeBytes: Int = 8): CustomFaceInfo? {
+        if (codeBytes != 2 && codeBytes != 8) return null
+        if (payload.size < codeBytes + 9) return null
         return CustomFaceInfo(
-            rawHex = Hry.hex(payload.copyOfRange(0, 17)),
-            faceCode = payload.copyOfRange(0, 8).toHex(),
-            x = u16be(payload, 8),
-            y = u16be(payload, 10),
-            color = u16be(payload, 12),
-            aboveTimeRaw = payload[14].toInt() and 0xFF,
-            belowTimeRaw = payload[15].toInt() and 0xFF,
-            backgroundUpdateRaw = payload[16].toInt() and 0xFF,
+            rawHex = Hry.hex(payload.copyOfRange(0, codeBytes + 9)),
+            faceCode = payload.copyOfRange(0, codeBytes).toHex(),
+            x = u16be(payload, codeBytes),
+            y = u16be(payload, codeBytes + 2),
+            color = u16be(payload, codeBytes + 4),
+            aboveTimeRaw = payload[codeBytes + 6].toInt() and 0xFF,
+            belowTimeRaw = payload[codeBytes + 7].toInt() and 0xFF,
+            backgroundUpdateRaw = payload[codeBytes + 8].toInt() and 0xFF,
         )
     }
 

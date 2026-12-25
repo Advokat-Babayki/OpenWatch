@@ -37,7 +37,8 @@
 Не поддержано или не проверено: BLE-аудио V Band (флаг есть, но официальное приложение
 V Band его не использует), контакты V Band (прошивка U77Plus игнорирует `66`),
 OTA/прошивка/сброс/привязка на обоих семействах, выбор встроенного циферблата HryFine
-(прошивка игнорирует `0F/03`) и DIY-фон HryFine (кодировщики PAR/RLE готовы, загрузки и UI нет).
+(прошивка игнорирует `0F/03`) и DIY-фон HryFine (загрузка PAR/RLE через OTA `main=2` и
+UI выбора фото добавлены, на живых часах ещё не проверено).
 Свой фон циферблата V Band реализован
 (`NpDialTransfer`, чанки `68` — [docs/vband-custom-dial.md](docs/vband-custom-dial.md));
 загрузка на U77Plus проверена живьём 2026-12-25, визуальное применение фона на экране
@@ -80,7 +81,7 @@ app (Compose, DataStore, сервисы)
 
 `core.WatchDevice` — единый интерфейс; `SwitchWatchDevice` направляет вызовы в
 `WatchConnectionManager` (HryFine) или `NpWatchConnectionManager` (V Band) по выбранной
-модели. Протоколы и модели не зависят от Android, тесты идут на JVM (114 тестов).
+модели. Протоколы и модели не зависят от Android, тесты идут на JVM (118 тестов).
 Подробнее: [docs/architecture.md](docs/architecture.md), [docs/vband-protocol.md](docs/vband-protocol.md).
 
 ## Сборка

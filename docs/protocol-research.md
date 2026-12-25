@@ -572,10 +572,12 @@ color=65535, aboveTime=4, belowTime=1, backgroundUpdate=2.
   `0xC0|n` literal из n RGB565; для opaque каналы предумножаются на alpha
   (`c*a*0x8081 >> 23`). Для устройств без `is565Bmp` используется RLE через
   `getPicLen`/`getPicData` (`libhello-libs.so` + `libbmp_rle.so`, файл `watchBg.bin`).
-- Сохранение: сначала OTA-загрузка файла фона (`FF00`, `main=2`, `second=1` — совпадает
-  с `HryOta.MAIN_PAPER`), затем `0F/05` (`SettingIssuedUtils.setCustomWatchFace8`) 17 байт:
+- Сохранение по APK: `0F/04` отдаёт `faceCode` и параметры (`timeX/timeY/color/above/below`);
+  после выбора фото `bgUpdate=1`, `0F/05` (`SettingIssuedUtils.setCustomWatchFace8`) 17 байт:
   `[8 байт faceCode][timeX u16 BE][timeY u16 BE][color RGB565 u16 BE][aboveTime][belowTime][bgUpdate]`
-  (для 2-байтных кодов — 11 байт). После ACK `custom_watch_face_ack` настройки сохраняются.
+  (для 2-байтных кодов — 11 байт). В ответ часы шлют `0F/06` с payload `01`; только после
+  этого приложение загружает файл фона через OTA `FF00` (`D5/D6`, `main=2`, `second=1` —
+  совпадает с `HryOta.MAIN_PAPER`), а по завершении OTA сбрасывает `bgUpdate=0`.
 - В OpenWatch кодировщик PAR реализован: `HryPar.encode(ARGB, width, height)` в
   `protocol`, байт-в-байт совпадает с `raw_to_par` (проверено на x86-сборке
   `libabpartool.so`; golden-векторы в `HryParTest`, включая 240×240).
@@ -584,5 +586,9 @@ color=65535, aboveTime=4, belowTime=1, backgroundUpdate=2.
   общих RGB565-цветов, поток токенов literal/run/common-short/common-long), байт-в-байт
   совпадает с `bmp_rle_getpic_len/data` из x86-сборки `libbmp_rle.so`; golden-векторы
   и хэши 240×240 (однотонный 472 байта, градиент 32896 байт) в `HryRleTest`.
-  DIY-фон HryFine ещё не собран целиком: нет загрузки `watchBg.bin` и UI; лимит фона из
-  `0F/09` — 102 400 байт.
+- Загрузка и UI собраны: `HryFace` выбирает PAR/RLE по `2A28` (`is565Bmp`), считает размер
+  экрана по официальной таблице (`ratio 16 → 240×298`), кодирует фон, шлёт `0F/05`
+  (`bgUpdate=1`), ждёт `0F/06 01`, проверяет лимит `0F/09` (102 400 байт) и загружает файл
+  через OTA `main=2 second=1` с прогрессом; в настройках HryFine — «Свой фон: выбрать фото».
+  JVM-тесты `:core:test :protocol:test` — 118 тестов, 0 падений; на живых часах загрузка
+  фона ещё не проверялась (APK не пересобирался).
