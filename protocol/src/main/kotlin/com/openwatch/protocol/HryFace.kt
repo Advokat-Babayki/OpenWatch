@@ -2,6 +2,15 @@ package com.openwatch.protocol
 
 import com.openwatch.core.Features
 
+/** Раскладка своего циферблата HryFine: блок 100×80 в точке (timeX, timeY), цвет RGB565, виджеты 0..4. */
+data class HryFaceLayout(
+    val timeX: Int,
+    val timeY: Int,
+    val color: Int,
+    val aboveTime: Int,
+    val belowTime: Int,
+)
+
 /**
  * HryFine DIY watch-face background helpers (docs/protocol-research.md §16.1).
  *

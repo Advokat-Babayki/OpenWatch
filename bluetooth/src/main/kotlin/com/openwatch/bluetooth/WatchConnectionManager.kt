@@ -34,6 +34,7 @@ import com.openwatch.core.WatchSnapshot
 import com.openwatch.protocol.Hry
 import com.openwatch.protocol.HryCommands
 import com.openwatch.protocol.HryFace
+import com.openwatch.protocol.HryFaceLayout
 import com.openwatch.protocol.HryFrame
 import com.openwatch.protocol.HryOta
 import com.openwatch.protocol.HryParsers
@@ -821,6 +822,7 @@ class WatchConnectionManager(
         width: Int,
         height: Int,
         onProgress: (sent: Int, total: Int) -> Unit = { _, _ -> },
+        layout: HryFaceLayout? = null,
     ): CommandOutcome {
         handshakeJob?.let { job ->
             withTimeoutOrNull(20_000) { job.join() }
@@ -872,11 +874,11 @@ class WatchConnectionManager(
                 val send = currentSession.execute(
                     HryFace.setCustomFace(
                         faceCode = faceCode,
-                        timeX = info.x,
-                        timeY = info.y,
-                        color = info.color,
-                        aboveTime = info.aboveTimeRaw,
-                        belowTime = info.belowTimeRaw,
+                        timeX = layout?.timeX ?: info.x,
+                        timeY = layout?.timeY ?: info.y,
+                        color = layout?.color ?: info.color,
+                        aboveTime = layout?.aboveTime ?: info.aboveTimeRaw,
+                        belowTime = layout?.belowTime ?: info.belowTimeRaw,
                         bgUpdate = 1,
                         codeBytes = codeBytes,
                     ),

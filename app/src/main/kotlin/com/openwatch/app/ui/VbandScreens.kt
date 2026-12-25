@@ -421,6 +421,17 @@ fun VbandSettingsScreen(
 internal fun loadImagePixels(context: Context, uri: Uri, width: Int, height: Int): IntArray {
     val src = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
         ?: error("Не удалось открыть картинку")
+    return cropScalePixels(src, width, height)
+}
+
+/** То же для готового циферблата из ресурсов приложения. */
+internal fun loadDrawablePixels(context: Context, resId: Int, width: Int, height: Int): IntArray {
+    val src = BitmapFactory.decodeResource(context.resources, resId)
+        ?: error("Не удалось открыть картинку")
+    return cropScalePixels(src, width, height)
+}
+
+private fun cropScalePixels(src: Bitmap, width: Int, height: Int): IntArray {
     val targetRatio = width.toFloat() / height.toFloat()
     val srcRatio = src.width.toFloat() / src.height.toFloat()
     val cropW: Int

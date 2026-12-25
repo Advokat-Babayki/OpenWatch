@@ -348,6 +348,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     faceUpload = faceUpload,
                     faceSize = com.openwatch.protocol.HryFace.screenSize(features),
                     onUploadFace = viewModel::hryUploadFace,
+                    onUploadPreset = viewModel::hryUploadPreset,
                 )
             }
         }

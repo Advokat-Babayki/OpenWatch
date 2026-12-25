@@ -29,6 +29,7 @@ import com.openwatch.core.VbandNotificationSettings
 import com.openwatch.core.VbandReminders
 import com.openwatch.core.VbandSnapshot
 import com.openwatch.protocol.Hry
+import com.openwatch.protocol.HryFaceLayout
 import com.openwatch.protocol.HryParsers
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -983,19 +984,29 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
     val faceUpload: StateFlow<Pair<Int, Int>?> = _faceUpload.asStateFlow()
 
     /** HryFine DIY-фон: ARGB-пиксели width×height, кодирование и OTA внутри менеджера. */
-    fun hryUploadFace(pixels: IntArray, width: Int, height: Int) {
+    fun hryUploadFace(pixels: IntArray, width: Int, height: Int, layout: HryFaceLayout? = null) {
         if (watchKind.value != WatchKind.HRYFINE) return
         if (_faceUpload.value != null) return
         _faceUpload.value = 0 to 1
         viewModelScope.launch {
             val outcome = runCatching {
-                container.hryWatch.uploadCustomFace(pixels, width, height) { sent, total ->
+                container.hryWatch.uploadCustomFace(pixels, width, height, { sent, total ->
                     _faceUpload.value = sent to total
-                }
+                }, layout)
             }.getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
             _faceUpload.value = null
             _messages.emit(describe(outcome, "Свой фон загружен"))
         }
+    }
+
+    /** Готовый циферблат из галереи: фон из ресурсов + его раскладка времени. */
+    fun hryUploadPreset(preset: HryFacePreset) {
+        if (watchKind.value != WatchKind.HRYFINE) return
+        val (width, height) = com.openwatch.protocol.HryFace.screenSize(features.value)
+        val pixels = runCatching {
+            com.openwatch.app.ui.loadDrawablePixels(getApplication(), preset.backgroundRes, width, height)
+        }.getOrNull() ?: return
+        hryUploadFace(pixels, width, height, preset.layout)
     }
 
     /** Загрузить свой фон циферблата: готовый RGB565 LE width×height. */

@@ -4,6 +4,7 @@ import android.app.TimePickerDialog
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -47,11 +50,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.openwatch.app.AppSettings
+import com.openwatch.app.HryFacePreset
+import com.openwatch.app.HryFacePresets
 import com.openwatch.app.R
 import com.openwatch.app.UserProfile
 import com.openwatch.app.WeatherStatus
@@ -90,6 +98,7 @@ fun SettingsScreen(
     faceUpload: Pair<Int, Int>? = null,
     faceSize: Pair<Int, Int> = 240 to 240,
     onUploadFace: (IntArray, Int, Int) -> Unit = { _, _, _ -> },
+    onUploadPreset: (HryFacePreset) -> Unit = {},
 ) {
     val context = LocalContext.current
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
@@ -313,7 +322,7 @@ fun SettingsScreen(
         }
 
         item {
-            SectionCard(title = "Свой фон циферблата") {
+            SectionCard(title = "Циферблат") {
                 if (faceUpload != null) {
                     val (sent, total) = faceUpload
                     LinearProgressIndicator(
@@ -321,11 +330,46 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        "Загрузка своего фона: $sent / $total",
+                        "Загрузка циферблата: $sent / $total",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
+                    Text(
+                        "Готовые циферблаты",
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    HryFacePresets.all.chunked(3).forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            row.forEach { preset ->
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable(enabled = connected) { onUploadPreset(preset) },
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Image(
+                                        painter = painterResource(preset.previewRes),
+                                        contentDescription = preset.name,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(240f / 298f)
+                                            .clip(RoundedCornerShape(10.dp)),
+                                    )
+                                    Text(
+                                        text = preset.name,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
                     val (width, height) = faceSize
                     OutlinedButton(
                         onClick = { photoPicker.launch("image/*") },
@@ -333,7 +377,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Свой фон: выбрать фото") }
                     Text(
-                        "Фото обрежется по центру до ${width}×${height} и уйдёт на часы; не выключайте экран.",
+                        "Нажмите на готовый циферблат или выберите фото (обрежется до ${width}×${height}); загрузка идёт 10–30 с, не выключайте экран.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
