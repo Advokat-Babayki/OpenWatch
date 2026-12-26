@@ -28,6 +28,7 @@
     <string name="not_connected_title">Часы не подключены</string>
     <string name="not_connected_body">Включите часы, держите их рядом и убедитесь, что они не подключены к другому телефону.</string>
     <string name="find_watch">Найти часы</string>
+    <string name="scan_button">Поиск часов</string>
     <string name="scan_title">Устройства рядом</string>
     <string name="scan_hint">Показываются только BLE-устройства с именем. Если часов нет в списке, отключите Bluetooth на телефоне, где открыт HryFine.</string>
     <string name="scan_again">Сканировать снова</string>
@@ -81,6 +82,7 @@
     <string name="weather_never">Ещё не отправлялась</string>
     <string name="weather_sent">Погода отправлена: %1$s</string>
     <string name="weather_error">Ошибка погоды: %1$s</string>
+    <string name="weather_city_not_found">Город не найден</string>
     <string name="weather_city_required">Укажите город</string>
     <string name="weather_not_connected">Часы не подключены</string>
     <string name="msg_activity_requested">Запрос активности отправлен; ждём поток</string>
@@ -117,6 +119,7 @@
     <string name="msg_find_sent">Команда поиска отправлена</string>
     <string name="msg_notification_sent">Тестовое уведомление отправлено</string>
     <string name="test_notification_text">OpenWatch: тестовое уведомление</string>
+    <string name="debug_call_name">Тест</string>
     <string name="msg_heart_started">Сенсор пульса запущен</string>
     <string name="msg_heart_stopped">Сенсор пульса остановлен</string>
     <string name="msg_activity_received">Получено %1$d байт данных активности</string>

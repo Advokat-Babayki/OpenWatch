@@ -90,8 +90,13 @@ class WeatherSyncManager(
         _status.value = WeatherStatus(syncing = true)
         try {
             val fetch = repository.fetch(city).getOrElse { error ->
+                val reason = if (error is CityNotFoundException) {
+                    context.getString(R.string.weather_city_not_found)
+                } else {
+                    error.message ?: error.javaClass.simpleName
+                }
                 _status.value = WeatherStatus(
-                    message = context.getString(R.string.weather_error, error.message ?: error.javaClass.simpleName),
+                    message = context.getString(R.string.weather_error, reason),
                 )
                 return
             }

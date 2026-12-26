@@ -13,6 +13,8 @@ import java.net.URLEncoder
 import java.time.LocalDate
 import kotlin.math.roundToInt
 
+class CityNotFoundException : IOException("city not found")
+
 data class WeatherFetch(
     val spec: WeatherSpec,
     val resolvedCity: String,
@@ -27,12 +29,13 @@ class WeatherRepository {
     suspend fun fetch(city: String): Result<WeatherFetch> = withContext(Dispatchers.IO) {
         runCatching {
             val query = URLEncoder.encode(city, "UTF-8")
+            val language = java.util.Locale.getDefault().language.ifBlank { "en" }
             val geo = JSONObject(
-                get("https://geocoding-api.open-meteo.com/v1/search?name=$query&count=1&language=ru&format=json"),
+                get("https://geocoding-api.open-meteo.com/v1/search?name=$query&count=1&language=$language&format=json"),
             )
             val results = geo.optJSONArray("results")
             if (results == null || results.length() == 0) {
-                throw IOException("Город не найден")
+                throw CityNotFoundException()
             }
             val place = results.getJSONObject(0)
             val latitude = place.getDouble("latitude")

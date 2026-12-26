@@ -71,7 +71,7 @@ fun DeviceScreen(
                 Button(onClick = onOpenScan, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Поиск часов")
+                    Text(stringResource(R.string.scan_button))
                 }
             }
         }

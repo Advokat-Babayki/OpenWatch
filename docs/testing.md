@@ -88,6 +88,14 @@
 `versionCode=16`), приложение запускается без падений; на момент установки Bluetooth
 на KM4 выключен, поэтому живая проверка на часах не выполнялась.
 
+## 1.5. Проверка 2.6.2 — остатки перевода UI и погоды (2026-12-26)
+
+`./gradlew :core:test :protocol:test :app:testDebugUnitTest :app:assembleDebug` — успешно:
+93 JVM-теста (16 core + 75 protocol + 2 app), 0 падений. `StringResourcesTest` сверяет
+новые ключи `scan_button`, `weather_city_not_found`, `debug_call_name` в RU/EN. APK 2.6.2
+установлен на KM4 (`versionName=2.6.2`, `versionCode=17`) и запускается без падений;
+живая проверка перевода на часах и в погоде не выполнялась.
+
 ## 1.1. Проверка на реальном устройстве (2026-12-14)
 
 Рутированный TECNO KM4, Android 15, HCI snoop. Приложение подключилось к часам:

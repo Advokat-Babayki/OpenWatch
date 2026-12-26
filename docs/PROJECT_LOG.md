@@ -655,3 +655,18 @@ adb install -r dist/OpenWatch-0.1.0-debug.apk
   установлен на KM4 (`adb install -r`, `versionName=2.6.1`, `versionCode=16`),
   `MainActivity` запускается без падений. На момент установки Bluetooth на KM4 выключен,
   живая проверка перевода на часах не выполнялась.
+
+### 2026-12-26. v2.6.2: остатки перевода интерфейса и погоды
+
+- Переведены последние захардкоженные русские строки, видимые в UI: кнопка «Поиск часов»
+  в `DeviceScreen` (`scan_button`), ошибка «Город не найден» в погоде
+  (`weather_city_not_found`, через `CityNotFoundException`) и имя тестового вызова
+  (`debug_call_name`). Язык геокодера Open-Meteo теперь берётся из локали устройства
+  (`ru`/`en`/…, при пустой — `en`) вместо жёсткого `language=ru`.
+- JVM-тесты `:core:test :protocol:test :app:testDebugUnitTest` — 93 теста (16 core +
+  75 protocol + 2 app), 0 падений; `StringResourcesTest` подтверждает совпадение ключей
+  RU/EN. `:app:assembleDebug` успешен.
+- Версия 2.6.2 (`versionCode=17`), APK `dist/OpenWatch-2.6.2-debug.apk`
+  (18 505 049 байт, SHA-256 `92975e102e230281599be7a63a3ceb3e30e37db63cba188e6b10a06ff908be2c`)
+  установлен на KM4 (`adb install -r`, `versionName=2.6.2`, `versionCode=17`),
+  `MainActivity` запускается без падений. Живая проверка на часах не выполнялась.

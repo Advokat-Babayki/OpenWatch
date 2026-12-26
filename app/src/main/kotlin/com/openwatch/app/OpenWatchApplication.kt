@@ -73,7 +73,7 @@ class OpenWatchApplication : Application() {
                             }
                             ACTION_DEBUG_CALL -> container.scope.launch {
                                 val active = intent.getBooleanExtra(EXTRA_ACTIVE, true)
-                                runCatching { container.watch.pushCall(active, if (active) "Тест" else "") }
+                                runCatching { container.watch.pushCall(active, if (active) getString(R.string.debug_call_name) else "") }
                             }
                             ACTION_DEBUG_SPO2 -> container.scope.launch {
                                 val enabled = intent.getBooleanExtra(EXTRA_ACTIVE, true)
