@@ -85,12 +85,15 @@ class RescueBle(private val context: Context, private val log: (String) -> Unit)
         main.postDelayed({ runCatching { scanner.stopScan(callback) } }, 12_000)
     }
 
+    private var action = 0
+
     @SuppressLint("MissingPermission")
-    fun start(address: String) {
+    fun start(address: String, action: Int) {
         close()
+        this.action = action
         val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         val device = manager?.adapter?.getRemoteDevice(address) ?: return
-        say("подключаюсь к $address")
+        say("подключаюсь к $address (действие $action)")
         gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
     }
 
@@ -126,14 +129,13 @@ class RescueBle(private val context: Context, private val log: (String) -> Unit)
                 val rx = nus.getCharacteristic(NUS_RX)
                 if (tx == null || rx == null) { say("у основного сервиса нет RX/TX"); return }
                 enableNotify(g, tx)
-                val reset = HryCodec.encode(0x0D, 0x00)
-                say("шлю сброс 0D: " + Hry.hex(reset))
-                writeChar(g, rx, reset)
-                main.postDelayed({
-                    val toOta = HryCodec.encode(0x13, 0x02, byteArrayOf(1))
-                    say("шлю 13/02: " + Hry.hex(toOta))
-                    runCatching { writeChar(g, rx, toOta) }
-                }, 2500)
+                val frame = if (action == 0) {
+                    HryCodec.encode(0x13, 0x02, byteArrayOf(1))
+                } else {
+                    HryCodec.encode(0x0D, 0x00)
+                }
+                say((if (action == 0) "шлю 13/02 (режим обновления) " else "шлю 0D (сброс) ") + Hry.hex(frame))
+                writeChar(g, rx, frame)
             } else if (ota != null) {
                 val w = ota.getCharacteristic(OTA5610_WRITE)
                 val n = ota.getCharacteristic(OTA5610_NOTIFY)
@@ -207,6 +209,16 @@ fun RescueSection() {
             },
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Найти часы") }
+        var mode by remember { mutableStateOf(0) }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("В режим обновления", "Сброс").forEachIndexed { i, label ->
+                androidx.compose.material3.FilterChip(
+                    selected = mode == i,
+                    onClick = { mode = i },
+                    label = { Text(label) },
+                )
+            }
+        }
         devices.take(12).forEach { (name, address) ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -221,7 +233,7 @@ fun RescueSection() {
                 Button(
                     onClick = {
                         log = listOf("спасаю $name")
-                        ble.start(address)
+                        ble.start(address, mode)
                     },
                 ) { Text("Спасать") }
             }
