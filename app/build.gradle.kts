@@ -12,8 +12,8 @@ android {
         applicationId = "com.openwatch.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "2.8.2"
+        versionCode = 24
+        versionName = "2.8.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }

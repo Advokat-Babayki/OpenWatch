@@ -772,3 +772,11 @@ adb install -r dist/OpenWatch-0.1.0-debug.apk
   и сразу запускает `RescueBle.start(addr, 0)` (13/02), пишет строки в logcat
   (`OWRESCUE`) и `openwatch.log`. Запуск: `adb shell am start -a
   com.openwatch.app.RESCUE_OTA -n com.openwatch.app/.MainActivity --es addr <MAC>`.
+
+### 2026-12-27. v2.8.3: Спасатель — кеш сервисов и автоповторы
+
+- Горн по adb (2.8.2): подключение есть, «ищу сервисы», через ~3 с обрыв `статус=8`;
+  до `onServicesDiscovered` дело не доходит (иногда в 2.8.0 сервисы успевали прийти).
+- 2.8.3: при CONNECTED, если Android уже знает сервисы устройства (кеш GATT),
+  команда уходит сразу, без discoverServices; плюс до 8 автоповторов по 1,2 с после
+  обрыва. Строки — `OWRESCUE` в logcat и `RESCUE` в openwatch.log.

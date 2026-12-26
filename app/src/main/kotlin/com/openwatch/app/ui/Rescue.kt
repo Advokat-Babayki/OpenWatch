@@ -86,14 +86,24 @@ class RescueBle(private val context: Context, private val log: (String) -> Unit)
     }
 
     private var action = 0
+    private var target = ""
+    private var attemptsLeft = 0
+    private var done = false
+
+    fun start(address: String, action: Int) {
+        target = address
+        this.action = action
+        attemptsLeft = 8
+        done = false
+        connectOnce()
+    }
 
     @SuppressLint("MissingPermission")
-    fun start(address: String, action: Int) {
+    private fun connectOnce() {
         close()
-        this.action = action
         val manager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-        val device = manager?.adapter?.getRemoteDevice(address) ?: return
-        say("подключаюсь к $address (действие $action)")
+        val device = manager?.adapter?.getRemoteDevice(target) ?: return
+        say("подключаюсь к $target (действие $action, осталось попыток $attemptsLeft)")
         gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
     }
 
@@ -111,58 +121,28 @@ class RescueBle(private val context: Context, private val log: (String) -> Unit)
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             say("соединение: статус=$status состояние=$newState")
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                say("ищу сервисы")
-                g.discoverServices()
+                val cached = g.getService(NUS_SERVICE) ?: g.getService(OTA5610_SERVICE)
+                if (cached != null) {
+                    say("сервисы из кеша")
+                    handleServices(g)
+                } else {
+                    say("ищу сервисы")
+                    g.discoverServices()
+                }
             }
             if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 runCatching { g.close() }
+                if (!done && attemptsLeft > 0) {
+                    attemptsLeft--
+                    main.postDelayed({ connectOnce() }, 1200)
+                }
             }
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             say("сервисы: статус=$status")
             for (s in g.services) say("  " + s.uuid.toString().take(8))
-            val nus = g.getService(NUS_SERVICE)
-            val ota = g.getService(OTA5610_SERVICE)
-            if (nus != null) {
-                val tx = nus.getCharacteristic(NUS_TX)
-                val rx = nus.getCharacteristic(NUS_RX)
-                if (tx == null || rx == null) { say("у основного сервиса нет RX/TX"); return }
-                enableNotify(g, tx)
-                val frame = if (action == 0) {
-                    HryCodec.encode(0x13, 0x02, byteArrayOf(1))
-                } else {
-                    HryCodec.encode(0x0D, 0x00)
-                }
-                say((if (action == 0) "шлю 13/02 (режим обновления) " else "шлю 0D (сброс) ") + Hry.hex(frame))
-                writeChar(g, rx, frame)
-            } else if (ota != null) {
-                val w = ota.getCharacteristic(OTA5610_WRITE)
-                val n = ota.getCharacteristic(OTA5610_NOTIFY)
-                if (w == null || n == null) { say("у загрузчика нет 2AA8/2AA9"); return }
-                enableNotify(g, n)
-                val info = Hry.parseHex("d501010100000000d80000")
-                say("загрузчик: инфо")
-                writeChar(g, w, info)
-                main.postDelayed({
-                    val reboot = Hry.parseHex("d50e010100000000e50000")
-                    say("загрузчик: перезагрузка")
-                    runCatching { writeChar(g, w, reboot) }
-                }, 1500)
-            } else {
-                say("нет ни основного сервиса, ни загрузчика")
-            }
-        }
-
-        private fun enableNotify(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
-            runCatching { g.setCharacteristicNotification(c, true) }
-            val descriptor = c.getDescriptor(CCCD) ?: return
-            if (Build.VERSION.SDK_INT >= 33) {
-                runCatching { g.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) }
-            } else {
-                descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-                runCatching { g.writeDescriptor(descriptor) }
-            }
+            handleServices(g)
         }
 
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
@@ -173,6 +153,52 @@ class RescueBle(private val context: Context, private val log: (String) -> Unit)
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
             val value = c.value ?: return
             say("ответ: " + Hry.hex(value))
+        }
+    }
+
+    private fun enableNotify(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
+        runCatching { g.setCharacteristicNotification(c, true) }
+        val descriptor = c.getDescriptor(CCCD) ?: return
+        if (Build.VERSION.SDK_INT >= 33) {
+            runCatching { g.writeDescriptor(descriptor, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) }
+        } else {
+            descriptor.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+            runCatching { g.writeDescriptor(descriptor) }
+        }
+    }
+
+    private fun handleServices(g: BluetoothGatt) {
+        val nus = g.getService(NUS_SERVICE)
+        val ota = g.getService(OTA5610_SERVICE)
+        if (nus != null) {
+            val tx = nus.getCharacteristic(NUS_TX)
+            val rx = nus.getCharacteristic(NUS_RX)
+            if (tx == null || rx == null) { say("у основного сервиса нет RX/TX"); return }
+            done = true
+            enableNotify(g, tx)
+            val frame = if (action == 0) {
+                HryCodec.encode(0x13, 0x02, byteArrayOf(1))
+            } else {
+                HryCodec.encode(0x0D, 0x00)
+            }
+            say((if (action == 0) "шлю 13/02 (режим обновления) " else "шлю 0D (сброс) ") + Hry.hex(frame))
+            writeChar(g, rx, frame)
+        } else if (ota != null) {
+            val w = ota.getCharacteristic(OTA5610_WRITE)
+            val n = ota.getCharacteristic(OTA5610_NOTIFY)
+            if (w == null || n == null) { say("у загрузчика нет 2AA8/2AA9"); return }
+            done = true
+            enableNotify(g, n)
+            val info = Hry.parseHex("d501010100000000d80000")
+            say("загрузчик: инфо")
+            writeChar(g, w, info)
+            main.postDelayed({
+                val reboot = Hry.parseHex("d50e010100000000e50000")
+                say("загрузчик: перезагрузка")
+                runCatching { writeChar(g, w, reboot) }
+            }, 1500)
+        } else {
+            say("нет ни основного сервиса, ни загрузчика")
         }
     }
 
