@@ -316,7 +316,6 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                         viewModel.hryUploadFace(pixels, width, height, layout)
                     },
                     onUploadPreset = viewModel::hryUploadPreset,
-                    onUploadWf = viewModel::hryUploadWf,
                 )
             }
         }

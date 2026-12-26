@@ -81,7 +81,6 @@ import androidx.compose.ui.unit.dp
 import com.openwatch.app.AppSettings
 import com.openwatch.app.HryFacePreset
 import com.openwatch.app.HryFacePresets
-import com.openwatch.app.WfFacePresets
 import com.openwatch.app.R
 import com.openwatch.app.UserProfile
 import com.openwatch.app.WeatherStatus
@@ -124,7 +123,6 @@ fun SettingsScreen(
     faceSize: Pair<Int, Int> = 240 to 240,
     onUploadFace: (IntArray, Int, Int, HryFaceLayout) -> Unit = { _, _, _, _ -> },
     onUploadPreset: (HryFacePreset) -> Unit = {},
-    onUploadWf: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     var faceDraft by remember { mutableStateOf<FaceDraft?>(null) }
@@ -398,42 +396,7 @@ fun SettingsScreen(
                             repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
-                    Text(
-                        stringResource(R.string.face_wf_section),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    WfFacePresets.all.chunked(2).forEach { row ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            row.forEach { preset ->
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable(enabled = connected) { onUploadWf(preset.asset) },
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                ) {
-                                    val label = stringResource(preset.nameRes)
-                                    Image(
-                                        painter = painterResource(preset.previewRes),
-                                        contentDescription = label,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .aspectRatio(240f / 298f)
-                                            .clip(RoundedCornerShape(10.dp)),
-                                    )
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                            repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
-                        }
-                    }
+                    // Циферблаты «как из магазина» временно отключены (2.7.2): после них часы зависали.
                     val (width, height) = faceSize
                     OutlinedButton(
                         onClick = { photoPicker.launch("image/*") },
@@ -624,6 +587,12 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+
+        item {
+            SectionCard(title = "Спасатель") {
+                RescueSection()
             }
         }
     }
