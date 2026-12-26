@@ -10,11 +10,11 @@ class HryFacePresetsTest {
         val presets = HryFacePresets.all
         assertTrue(presets.size >= 20)
         assertEquals(presets.size, presets.map { it.id }.toSet().size)
-        assertEquals(presets.size, presets.map { it.name }.toSet().size)
+        assertEquals(presets.size, presets.map { it.nameRes }.toSet().size)
         for (preset in presets) {
             val layout = preset.layout
             assertTrue(preset.id, preset.id.isNotBlank())
-            assertTrue(preset.name, preset.name.isNotBlank())
+            assertTrue(preset.id, preset.nameRes != 0)
             assertTrue(preset.id, preset.backgroundRes != 0)
             assertTrue(preset.id, preset.previewRes != 0)
             // Панель под блок 127×90: (timeX-6, timeY-4) .. (timeX+134, timeY+96) в экране 240×298.

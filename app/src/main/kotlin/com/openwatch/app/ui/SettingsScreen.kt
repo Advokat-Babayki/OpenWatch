@@ -347,7 +347,7 @@ fun SettingsScreen(
         }
 
         item {
-            SectionCard(title = "Циферблат") {
+            SectionCard(title = stringResource(R.string.face_section)) {
                 if (faceUpload != null) {
                     val (sent, total) = faceUpload
                     LinearProgressIndicator(
@@ -355,13 +355,13 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
-                        "Загрузка циферблата: $sent / $total",
+                        stringResource(R.string.face_loading, sent, total),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
                     Text(
-                        "Готовые циферблаты",
+                        stringResource(R.string.face_presets),
                         style = MaterialTheme.typography.titleSmall,
                     )
                     HryFacePresets.all.chunked(3).forEach { row ->
@@ -376,16 +376,17 @@ fun SettingsScreen(
                                         .clickable(enabled = connected) { onUploadPreset(preset) },
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
+                                    val label = stringResource(preset.nameRes)
                                     Image(
                                         painter = painterResource(preset.previewRes),
-                                        contentDescription = preset.name,
+                                        contentDescription = label,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .aspectRatio(240f / 298f)
                                             .clip(RoundedCornerShape(10.dp)),
                                     )
                                     Text(
-                                        text = preset.name,
+                                        text = label,
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -400,9 +401,9 @@ fun SettingsScreen(
                         onClick = { photoPicker.launch("image/*") },
                         enabled = connected,
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Свой фон: выбрать фото") }
+                    ) { Text(stringResource(R.string.face_pick_photo)) }
                     Text(
-                        "Нажмите на готовый циферблат или выберите фото (обрежется до ${width}×${height}); перед загрузкой можно выбрать положение блока, цвет, шаги и дату. Загрузка идёт 10–30 с, не выключайте экран.",
+                        stringResource(R.string.face_hint, width, height),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -723,19 +724,19 @@ fun SettingsScreen(
 
 private class FaceDraft(val pixels: IntArray, val width: Int, val height: Int)
 
-private data class FaceColorOption(val name: String, val rgb565: Int)
+private data class FaceColorOption(@androidx.annotation.StringRes val nameRes: Int, val rgb565: Int)
 
 private val faceColorOptions = listOf(
-    FaceColorOption("Белый", 0xFFFF),
-    FaceColorOption("Чёрный", 0x0000),
-    FaceColorOption("Красный", 0xF800),
-    FaceColorOption("Оранжевый", 0xFD20),
-    FaceColorOption("Жёлтый", 0xFFE0),
-    FaceColorOption("Зелёный", 0x07E0),
-    FaceColorOption("Голубой", 0x07FF),
-    FaceColorOption("Синий", 0x001F),
-    FaceColorOption("Розовый", 0xF81F),
-    FaceColorOption("Фиолетовый", 0x8010),
+    FaceColorOption(R.string.face_color_white, 0xFFFF),
+    FaceColorOption(R.string.face_color_black, 0x0000),
+    FaceColorOption(R.string.face_color_red, 0xF800),
+    FaceColorOption(R.string.face_color_orange, 0xFD20),
+    FaceColorOption(R.string.face_color_yellow, 0xFFE0),
+    FaceColorOption(R.string.face_color_green, 0x07E0),
+    FaceColorOption(R.string.face_color_cyan, 0x07FF),
+    FaceColorOption(R.string.face_color_blue, 0x001F),
+    FaceColorOption(R.string.face_color_pink, 0xF81F),
+    FaceColorOption(R.string.face_color_purple, 0x8010),
 )
 
 private fun rgb565Color(value: Int): Color = Color(
@@ -760,10 +761,12 @@ private fun FaceEditorDialog(
     val maxY = (draft.height - HryFace.BLOCK_HEIGHT).coerceAtLeast(0)
     val layout = HryFaceLayout(timeX, timeY, color, aboveTime, belowTime)
         .clampTo(draft.width, draft.height)
+    val previewSteps = stringResource(R.string.face_preview_steps)
+    val previewDate = stringResource(R.string.face_preview_date)
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Свой циферблат") },
+        title = { Text(stringResource(R.string.face_editor_title)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -773,33 +776,36 @@ private fun FaceEditorDialog(
                 FacePreview(
                     draft = draft,
                     layout = layout,
+                    stepsText = previewSteps,
+                    dateText = previewDate,
                     modifier = Modifier
                         .width(130.dp)
                         .aspectRatio(draft.width.toFloat() / draft.height.toFloat())
                         .clip(RoundedCornerShape(10.dp)),
                 )
-                Text("Положение блока", style = MaterialTheme.typography.titleSmall)
-                Text("Сдвиг вправо: $timeX", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.face_block_position), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.face_shift_x, timeX), style = MaterialTheme.typography.bodySmall)
                 Slider(
                     value = timeX.toFloat(),
                     onValueChange = { timeX = it.roundToInt().coerceIn(0, maxX) },
                     valueRange = 0f..maxX.coerceAtLeast(1).toFloat(),
                     enabled = maxX > 0,
                 )
-                Text("Сдвиг вниз: $timeY", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.face_shift_y, timeY), style = MaterialTheme.typography.bodySmall)
                 Slider(
                     value = timeY.toFloat(),
                     onValueChange = { timeY = it.roundToInt().coerceIn(0, maxY) },
                     valueRange = 0f..maxY.coerceAtLeast(1).toFloat(),
                     enabled = maxY > 0,
                 )
-                Text("Цвет текста", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.face_text_color), style = MaterialTheme.typography.titleSmall)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     faceColorOptions.forEach { option ->
                         val selected = option.rgb565 == color
+                        val optionName = stringResource(option.nameRes)
                         Box(
                             modifier = Modifier
                                 .size(32.dp)
@@ -812,7 +818,7 @@ private fun FaceEditorDialog(
                                     shape = CircleShape,
                                 )
                                 .clickable { color = option.rgb565 }
-                                .semantics { contentDescription = option.name },
+                                .semantics { contentDescription = optionName },
                         )
                     }
                 }
@@ -820,7 +826,7 @@ private fun FaceEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Шаги сверху", modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.face_steps_above), modifier = Modifier.weight(1f))
                     Switch(
                         checked = aboveTime != 0,
                         onCheckedChange = { aboveTime = if (it) 4 else 0 },
@@ -830,7 +836,7 @@ private fun FaceEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Дата снизу", modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.face_date_below), modifier = Modifier.weight(1f))
                     Switch(
                         checked = belowTime != 0,
                         onCheckedChange = { belowTime = if (it) 1 else 0 },
@@ -839,16 +845,22 @@ private fun FaceEditorDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Отмена") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         },
         confirmButton = {
-            Button(onClick = { onUpload(layout) }) { Text("Загрузить") }
+            Button(onClick = { onUpload(layout) }) { Text(stringResource(R.string.face_upload)) }
         },
     )
 }
 
 @Composable
-private fun FacePreview(draft: FaceDraft, layout: HryFaceLayout, modifier: Modifier) {
+private fun FacePreview(
+    draft: FaceDraft,
+    layout: HryFaceLayout,
+    stepsText: String,
+    dateText: String,
+    modifier: Modifier,
+) {
     val bitmap = remember(draft.pixels) {
         Bitmap.createBitmap(draft.pixels, draft.width, draft.height, Bitmap.Config.ARGB_8888)
     }
@@ -873,13 +885,13 @@ private fun FacePreview(draft: FaceDraft, layout: HryFaceLayout, modifier: Modif
             val y = layout.timeY * sy
             if (layout.aboveTime != 0) {
                 paint.textSize = 16f * sy
-                native.drawText("02691 Steps", x + 2 * sx, y + 16 * sy, paint)
+                native.drawText(stepsText, x + 2 * sx, y + 16 * sy, paint)
             }
             paint.textSize = 40f * sy
             native.drawText("08:07", x + 6 * sx, y + 60 * sy, paint)
             if (layout.belowTime != 0) {
                 paint.textSize = 18f * sy
-                native.drawText("Пятница 1225", x + 2 * sx, y + 84 * sy, paint)
+                native.drawText(dateText, x + 2 * sx, y + 84 * sy, paint)
             }
         }
     }

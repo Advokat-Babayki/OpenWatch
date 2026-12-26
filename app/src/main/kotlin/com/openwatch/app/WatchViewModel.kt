@@ -870,7 +870,7 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
                 }, layout)
             }.getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
             _faceUpload.value = null
-            _messages.emit(describe(outcome, "Свой фон загружен"))
+            _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.face_uploaded)))
         }
     }
 
