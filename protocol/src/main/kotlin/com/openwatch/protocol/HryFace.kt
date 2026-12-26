@@ -2,14 +2,22 @@ package com.openwatch.protocol
 
 import com.openwatch.core.Features
 
-/** Раскладка своего циферблата HryFine: блок 100×80 в точке (timeX, timeY), цвет RGB565, виджеты 0..4. */
+/** Раскладка своего циферблата HryFine: блок 127×90 в точке (timeX, timeY), цвет RGB565, виджеты 0..4. */
 data class HryFaceLayout(
     val timeX: Int,
     val timeY: Int,
     val color: Int,
     val aboveTime: Int,
     val belowTime: Int,
-)
+) {
+    fun clampTo(width: Int, height: Int): HryFaceLayout = copy(
+        timeX = timeX.coerceIn(0, (width - HryFace.BLOCK_WIDTH).coerceAtLeast(0)),
+        timeY = timeY.coerceIn(0, (height - HryFace.BLOCK_HEIGHT).coerceAtLeast(0)),
+        color = color and 0xFFFF,
+        aboveTime = aboveTime.coerceIn(0, 4),
+        belowTime = belowTime.coerceIn(0, 4),
+    )
+}
 
 /**
  * HryFine DIY watch-face background helpers (docs/protocol-research.md §16.1).
@@ -20,6 +28,17 @@ data class HryFaceLayout(
  * for it with `0F/06 <01>`, and the app uploads the file over FF00 (main=2, second=1).
  */
 object HryFace {
+    const val BLOCK_WIDTH = 127
+    const val BLOCK_HEIGHT = 90
+
+    fun defaultLayout(width: Int, height: Int): HryFaceLayout = HryFaceLayout(
+        timeX = ((width - BLOCK_WIDTH) / 2).coerceAtLeast(0),
+        timeY = ((height - BLOCK_HEIGHT) / 2).coerceAtLeast(0),
+        color = 0xFFFF,
+        aboveTime = 4,
+        belowTime = 1,
+    ).clampTo(width, height)
+
     fun encodeBackground(
         pixels: IntArray,
         width: Int,

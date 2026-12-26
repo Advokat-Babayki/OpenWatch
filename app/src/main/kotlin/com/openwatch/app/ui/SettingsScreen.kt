@@ -4,12 +4,20 @@ import android.app.TimePickerDialog
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -25,8 +33,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
@@ -41,10 +52,12 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -54,9 +67,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,9 +87,12 @@ import com.openwatch.app.WeatherStatus
 import com.openwatch.core.WatchLanguages
 import com.openwatch.core.WatchSnapshot
 import com.openwatch.core.WindowSetting
+import com.openwatch.protocol.HryFace
+import com.openwatch.protocol.HryFaceLayout
 import kotlinx.coroutines.delay
 import java.text.DateFormat
 import java.util.Date
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -100,15 +121,16 @@ fun SettingsScreen(
     onDisconnect: () -> Unit,
     faceUpload: Pair<Int, Int>? = null,
     faceSize: Pair<Int, Int> = 240 to 240,
-    onUploadFace: (IntArray, Int, Int) -> Unit = { _, _, _ -> },
+    onUploadFace: (IntArray, Int, Int, HryFaceLayout) -> Unit = { _, _, _, _ -> },
     onUploadPreset: (HryFacePreset) -> Unit = {},
 ) {
     val context = LocalContext.current
+    var faceDraft by remember { mutableStateOf<FaceDraft?>(null) }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
             val (width, height) = faceSize
             runCatching { loadImagePixels(context, uri, width, height) }.getOrNull()
-                ?.let { onUploadFace(it, width, height) }
+                ?.let { faceDraft = FaceDraft(it, width, height) }
         }
     }
     var languageDialog by remember { mutableStateOf(false) }
@@ -380,7 +402,7 @@ fun SettingsScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Свой фон: выбрать фото") }
                     Text(
-                        "Нажмите на готовый циферблат или выберите фото (обрежется до ${width}×${height}); загрузка идёт 10–30 с, не выключайте экран.",
+                        "Нажмите на готовый циферблат или выберите фото (обрежется до ${width}×${height}); перед загрузкой можно выбрать положение блока, цвет, шаги и дату. Загрузка идёт 10–30 с, не выключайте экран.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -685,6 +707,181 @@ fun SettingsScreen(
                 onAutoHeart(enabled, sleepHeart, cycle, start, end)
             },
         )
+    }
+
+    faceDraft?.let { draft ->
+        FaceEditorDialog(
+            draft = draft,
+            onDismiss = { faceDraft = null },
+            onUpload = { layout ->
+                faceDraft = null
+                onUploadFace(draft.pixels, draft.width, draft.height, layout)
+            },
+        )
+    }
+}
+
+private class FaceDraft(val pixels: IntArray, val width: Int, val height: Int)
+
+private data class FaceColorOption(val name: String, val rgb565: Int)
+
+private val faceColorOptions = listOf(
+    FaceColorOption("Белый", 0xFFFF),
+    FaceColorOption("Чёрный", 0x0000),
+    FaceColorOption("Красный", 0xF800),
+    FaceColorOption("Оранжевый", 0xFD20),
+    FaceColorOption("Жёлтый", 0xFFE0),
+    FaceColorOption("Зелёный", 0x07E0),
+    FaceColorOption("Голубой", 0x07FF),
+    FaceColorOption("Синий", 0x001F),
+    FaceColorOption("Розовый", 0xF81F),
+    FaceColorOption("Фиолетовый", 0x8010),
+)
+
+private fun rgb565Color(value: Int): Color = Color(
+    red = ((value shr 11) and 0x1F) * 255 / 31,
+    green = ((value shr 5) and 0x3F) * 255 / 63,
+    blue = (value and 0x1F) * 255 / 31,
+)
+
+@Composable
+private fun FaceEditorDialog(
+    draft: FaceDraft,
+    onDismiss: () -> Unit,
+    onUpload: (HryFaceLayout) -> Unit,
+) {
+    val default = remember(draft.width, draft.height) { HryFace.defaultLayout(draft.width, draft.height) }
+    var timeX by remember(draft.width, draft.height) { mutableIntStateOf(default.timeX) }
+    var timeY by remember(draft.width, draft.height) { mutableIntStateOf(default.timeY) }
+    var color by remember(draft.width, draft.height) { mutableIntStateOf(default.color) }
+    var aboveTime by remember(draft.width, draft.height) { mutableIntStateOf(default.aboveTime) }
+    var belowTime by remember(draft.width, draft.height) { mutableIntStateOf(default.belowTime) }
+    val maxX = (draft.width - HryFace.BLOCK_WIDTH).coerceAtLeast(0)
+    val maxY = (draft.height - HryFace.BLOCK_HEIGHT).coerceAtLeast(0)
+    val layout = HryFaceLayout(timeX, timeY, color, aboveTime, belowTime)
+        .clampTo(draft.width, draft.height)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Свой циферблат") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                FacePreview(
+                    draft = draft,
+                    layout = layout,
+                    modifier = Modifier
+                        .width(130.dp)
+                        .aspectRatio(draft.width.toFloat() / draft.height.toFloat())
+                        .clip(RoundedCornerShape(10.dp)),
+                )
+                Text("Положение блока", style = MaterialTheme.typography.titleSmall)
+                Text("Сдвиг вправо: $timeX", style = MaterialTheme.typography.bodySmall)
+                Slider(
+                    value = timeX.toFloat(),
+                    onValueChange = { timeX = it.roundToInt().coerceIn(0, maxX) },
+                    valueRange = 0f..maxX.coerceAtLeast(1).toFloat(),
+                    enabled = maxX > 0,
+                )
+                Text("Сдвиг вниз: $timeY", style = MaterialTheme.typography.bodySmall)
+                Slider(
+                    value = timeY.toFloat(),
+                    onValueChange = { timeY = it.roundToInt().coerceIn(0, maxY) },
+                    valueRange = 0f..maxY.coerceAtLeast(1).toFloat(),
+                    enabled = maxY > 0,
+                )
+                Text("Цвет текста", style = MaterialTheme.typography.titleSmall)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    faceColorOptions.forEach { option ->
+                        val selected = option.rgb565 == color
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(rgb565Color(option.rgb565))
+                                .border(
+                                    width = if (selected) 3.dp else 1.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.outline,
+                                    shape = CircleShape,
+                                )
+                                .clickable { color = option.rgb565 }
+                                .semantics { contentDescription = option.name },
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Шаги сверху", modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = aboveTime != 0,
+                        onCheckedChange = { aboveTime = if (it) 4 else 0 },
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Дата снизу", modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = belowTime != 0,
+                        onCheckedChange = { belowTime = if (it) 1 else 0 },
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Отмена") }
+        },
+        confirmButton = {
+            Button(onClick = { onUpload(layout) }) { Text("Загрузить") }
+        },
+    )
+}
+
+@Composable
+private fun FacePreview(draft: FaceDraft, layout: HryFaceLayout, modifier: Modifier) {
+    val bitmap = remember(draft.pixels) {
+        Bitmap.createBitmap(draft.pixels, draft.width, draft.height, Bitmap.Config.ARGB_8888)
+    }
+    DisposableEffect(bitmap) {
+        onDispose { bitmap.recycle() }
+    }
+    Canvas(modifier = modifier) {
+        drawIntoCanvas { canvas ->
+            val native = canvas.nativeCanvas
+            native.drawBitmap(bitmap, null, RectF(0f, 0f, size.width, size.height), null)
+            val sx = size.width / draft.width
+            val sy = size.height / draft.height
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = android.graphics.Color.rgb(
+                    ((layout.color shr 11) and 0x1F) * 255 / 31,
+                    ((layout.color shr 5) and 0x3F) * 255 / 63,
+                    (layout.color and 0x1F) * 255 / 31,
+                )
+                typeface = Typeface.DEFAULT_BOLD
+            }
+            val x = layout.timeX * sx
+            val y = layout.timeY * sy
+            if (layout.aboveTime != 0) {
+                paint.textSize = 16f * sy
+                native.drawText("02691 Steps", x + 2 * sx, y + 16 * sy, paint)
+            }
+            paint.textSize = 40f * sy
+            native.drawText("08:07", x + 6 * sx, y + 60 * sy, paint)
+            if (layout.belowTime != 0) {
+                paint.textSize = 18f * sy
+                native.drawText("Пятница 1225", x + 2 * sx, y + 84 * sy, paint)
+            }
+        }
     }
 }
 

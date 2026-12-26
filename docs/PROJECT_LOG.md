@@ -620,3 +620,21 @@ adb install -r dist/OpenWatch-0.1.0-debug.apk
 - Обновлены README, limitations, V2_FEATURES, architecture, protocol-research, testing,
   ROADMAP. Не проверено живьём на Watch 10 Pro Max (часы не подключены): загрузка
   циферблатов и визуальная проверка раскладки 2.4.0/2.5.0.
+
+### 2026-12-26. v2.6.0: редактор своего циферблата HryFine
+
+- После выбора фото в настройках открывается редактор «Свой циферблат»: превью на
+  экране часов, положение блока 127×90 (ползунки X/Y в границах экрана), цвет текста
+  (10 цветов RGB565), включение шагов сверху (`aboveTime=4/0`) и даты снизу
+  (`belowTime=1/0`). При нажатии «Загрузить» выбранная раскладка уходит в `0F/05`
+  вместо значений из `0F/04` (`HryFaceLayout`, `HryFace.setCustomFace` уже принимали её).
+- В `HryFace` добавлены `BLOCK_WIDTH`/`BLOCK_HEIGHT` (127×90), `defaultLayout(width,height)`
+  (блок по центру) и `HryFaceLayout.clampTo(width,height)`; тест `HryFaceTest` проверяет
+  центр, границы и маскирование цвета. JVM-тесты `:core:test :protocol:test
+  :app:testDebugUnitTest` — 92 теста (16 core + 75 protocol + 1 app), 0 падений;
+  `:app:assembleDebug` успешен.
+- Версия 2.6.0 (`versionCode=15`), APK `dist/OpenWatch-2.6.0-debug.apk`
+  (18 480 661 байт, SHA-256 `9788bde81d49c11d8e95763c07c8d6a1a04ee5d92da6e756f0e368f9a293567a`)
+  установлен на KM4 (`adb install -r`), приложение запускается без падений.
+- Живая проверка на часах не выполнялась: редактор, новые `aboveTime=0`/`belowTime=0`
+  и произвольное положение блока на Watch 10 Pro Max не проверены.

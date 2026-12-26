@@ -28,6 +28,24 @@ class HryFaceTest {
     }
 
     @Test
+    fun `default layout centers the 127x90 block and clamping keeps it on screen`() {
+        val default = HryFace.defaultLayout(240, 298)
+        assertEquals(56, default.timeX)
+        assertEquals(104, default.timeY)
+        assertEquals(0xFFFF, default.color)
+        assertEquals(4, default.aboveTime)
+        assertEquals(1, default.belowTime)
+        assertEquals(
+            HryFaceLayout(timeX = 0, timeY = 208, color = 0xFFFF, aboveTime = 4, belowTime = 4),
+            HryFaceLayout(-5, 999, 0x1FFFF, 9, 4).clampTo(240, 298),
+        )
+        assertEquals(
+            HryFaceLayout(timeX = 0, timeY = 0, color = 0xFFFF, aboveTime = 0, belowTime = 0),
+            HryFaceLayout(-5, -1, -1, -1, -1).clampTo(80, 60),
+        )
+    }
+
+    @Test
     fun `builds 17-byte custom face frame for 8-byte codes`() {
         val frame = HryFace.setCustomFace(
             faceCode = Hry.parseHex("0000000100000000"),
