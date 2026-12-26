@@ -38,8 +38,6 @@ import com.openwatch.core.Contact
 fun ContactsScreen(
     contacts: List<Contact>,
     connected: Boolean,
-    sosEnabled: Boolean = true,
-    syncSupported: Boolean = true,
     onAdd: (String, String) -> Unit,
     onDelete: (Int) -> Unit,
     onSync: () -> Unit,
@@ -54,9 +52,9 @@ fun ContactsScreen(
         item {
             SectionCard {
                 Text(
-                    text = stringResource(if (syncSupported) R.string.contacts_hint else R.string.contacts_sync_unsupported),
+                    text = stringResource(R.string.contacts_hint),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (syncSupported) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
@@ -70,7 +68,7 @@ fun ContactsScreen(
                     }
                     OutlinedButton(
                         onClick = onSync,
-                        enabled = connected && syncSupported,
+                        enabled = connected,
                         modifier = Modifier.weight(1f),
                     ) {
                         Text(stringResource(R.string.sync_contacts))
@@ -92,10 +90,8 @@ fun ContactsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        if (sosEnabled) {
-                            OutlinedButton(onClick = { onSos(contact) }, enabled = connected) {
-                                Text(stringResource(R.string.sos_button))
-                            }
+                        OutlinedButton(onClick = { onSos(contact) }, enabled = connected) {
+                            Text(stringResource(R.string.sos_button))
                         }
                         IconButton(onClick = { onDelete(index) }) {
                             Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete))

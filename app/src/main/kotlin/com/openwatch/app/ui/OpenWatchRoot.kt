@@ -63,7 +63,6 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
     val scope = rememberCoroutineScope()
 
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val watchKind by viewModel.watchKind.collectAsStateWithLifecycle()
     val battery by viewModel.battery.collectAsStateWithLifecycle()
     val info by viewModel.info.collectAsStateWithLifecycle()
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
@@ -79,7 +78,6 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
     val bloodPressureActive by viewModel.bloodPressureActive.collectAsStateWithLifecycle()
     val bloodPressure by viewModel.bloodPressure.collectAsStateWithLifecycle()
     val weatherStatus by viewModel.weatherStatus.collectAsStateWithLifecycle()
-    val dialUpload by viewModel.dialUpload.collectAsStateWithLifecycle()
     val faceUpload by viewModel.faceUpload.collectAsStateWithLifecycle()
     val features by viewModel.features.collectAsStateWithLifecycle()
 
@@ -209,7 +207,6 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     battery = battery,
                     info = info,
                     snapshot = snapshot,
-                    maxAlarms = if (watchKind == com.openwatch.core.WatchKind.VBAND) 3 else 5,
                     onOpenScan = {
                         showScan = true
                         requireBle { viewModel.startScan() }
@@ -253,7 +250,6 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                 )
             }
             composable("health") {
-                val tempRunning = snapshot.vband?.measurement?.let { it.type == 5 && it.running } == true
                 HealthScreen(
                     connected = connected,
                     stepGoal = settings.stepGoal,
@@ -278,21 +274,12 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                     onStopSpo2 = viewModel::stopSpo2,
                     onStartBloodPressure = viewModel::startBloodPressure,
                     onStopBloodPressure = viewModel::stopBloodPressure,
-                    temperature = snapshot.vband?.temperatureDay?.records?.lastOrNull()?.celsius,
-                    temperatureMeasuring = tempRunning,
-                    onToggleTemperature = if (watchKind == com.openwatch.core.WatchKind.VBAND) {
-                        { viewModel.vbandStartMeasurement(5, !tempRunning) }
-                    } else {
-                        null
-                    },
                 )
             }
             composable("contacts") {
                 ContactsScreen(
                     contacts = settings.contacts,
                     connected = connected,
-                    sosEnabled = watchKind != com.openwatch.core.WatchKind.VBAND,
-                    syncSupported = watchKind != com.openwatch.core.WatchKind.VBAND,
                     onAdd = viewModel::addContact,
                     onDelete = viewModel::deleteContact,
                     onSync = viewModel::syncContacts,
@@ -300,29 +287,7 @@ fun OpenWatchRoot(viewModel: WatchViewModel = viewModel()) {
                 )
             }
             composable("settings") {
-                if (watchKind == com.openwatch.core.WatchKind.VBAND) {
-                    VbandSettingsScreen(
-                        settings = settings,
-                        snapshot = snapshot,
-                        connected = connected,
-                        weatherStatus = weatherStatus,
-                        onWriteNotifications = viewModel::vbandWriteNotificationSettings,
-                        onWriteReminders = viewModel::vbandWriteReminders,
-                        onWriteAlarms = viewModel::vbandWriteAlarms,
-                        onAlarmName = viewModel::vbandSetAlarmName,
-                        onSelectDial = viewModel::vbandSelectDial,
-                        onSetUnits = viewModel::vbandSetUnits,
-                        onSet24Hour = viewModel::apply24Hour,
-                        onDisconnectReminder = viewModel::vbandSetDisconnectReminder,
-                        onTempMonitoring = viewModel::vbandSetTemperatureMonitoring,
-                        onProfile = viewModel::vbandApplyProfile,
-                        onSendNotification = viewModel::vbandSendNotification,
-                        onSetDialStyle = viewModel::vbandSetDialStyle,
-                        onSyncWeather = viewModel::syncWeather,
-                        dialUpload = dialUpload,
-                        onUploadDial = viewModel::vbandUploadDial,
-                    )
-                } else SettingsScreen(
+                SettingsScreen(
                     settings = settings,
                     snapshot = snapshot,
                     connected = connected,

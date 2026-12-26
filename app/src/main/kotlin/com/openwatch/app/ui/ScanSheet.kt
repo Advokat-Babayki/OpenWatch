@@ -118,18 +118,14 @@ private fun DeviceRow(device: ScannedWatch, onConnect: () -> Unit) {
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = if (device.kind == com.openwatch.core.WatchKind.VBAND) {
-                            device.kind.shortLabel
-                        } else if (device.likelyHryFine) {
-                            stringResource(R.string.connect_likely)
-                        } else {
-                            device.kind.shortLabel
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary,
-                    )
+                    if (device.likelyHryFine) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.connect_likely),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                    }
                 }
             }
             Button(onClick = onConnect) {

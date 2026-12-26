@@ -10,11 +10,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.openwatch.core.ActivityTotal
 import com.openwatch.core.AlarmWrite
-import com.openwatch.core.BloodPressureSample
 import com.openwatch.core.CommandOutcome
 import com.openwatch.core.Contact
-import com.openwatch.core.HeartRateSample
-import com.openwatch.core.SleepSummary
 import com.openwatch.core.DailyWeather
 import com.openwatch.core.ConnectionStatus
 import com.openwatch.core.NotificationApp
@@ -23,11 +20,6 @@ import com.openwatch.core.ScannedWatch
 import com.openwatch.core.WatchAlarm
 import com.openwatch.core.WatchEvent
 import com.openwatch.core.WatchLanguages
-import com.openwatch.core.WatchKind
-import com.openwatch.core.VbandAlarm
-import com.openwatch.core.VbandNotificationSettings
-import com.openwatch.core.VbandReminders
-import com.openwatch.core.VbandSnapshot
 import com.openwatch.protocol.Hry
 import com.openwatch.protocol.HryFaceLayout
 import com.openwatch.protocol.HryParsers
@@ -46,9 +38,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.util.Date
 import java.util.Locale
 
@@ -58,7 +48,6 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
     private val appSettings = container.settings
 
     val state = watch.state
-    val watchKind: StateFlow<WatchKind> = watch.kind
     val battery = watch.battery
     val info = watch.info
     val features = watch.features
@@ -121,8 +110,6 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
     private var bpJob: Job? = null
     private var ringtone: Ringtone? = null
     private var lastActivityRecord: String? = null
-    private var lastVbandSleepRecord: String? = null
-    private var lastVbandHealthRecord: String? = null
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -208,7 +195,6 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
         }
         viewModelScope.launch {
             val saved = appSettings.awaitSettings()
-            watch.select(saved.watchKind)
             if (saved.autoConnect && saved.lastAddress != null) {
                 runCatching { WatchService.start(getApplication<Application>()) }
                 runCatching { watch.connect(saved.lastAddress, saved.lastName) }
@@ -222,9 +208,6 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
                         lastActivityRecord = key
                         appSettings.recordActivity(day)
                     }
-                }
-                snapshot.vband?.let { vband ->
-                    syncVbandHistory(vband)
                 }
                 val parsed = snapshot.settings ?: return@collect
                 val current = appSettings.settings.value
@@ -266,8 +249,6 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
 
     fun connect(found: ScannedWatch) {
         viewModelScope.launch {
-            watch.select(found.kind)
-            appSettings.setWatchKind(found.kind)
             appSettings.setLastDevice(found.address, found.name)
             runCatching { WatchService.start(getApplication<Application>()) }
             runCatching { watch.connect(found.address, found.name) }
@@ -506,7 +487,7 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addAlarm(hour: Int, minute: Int, daysMask: Int) {
         val current = watch.snapshot.value.alarms?.alarms.orEmpty()
-        val maxAlarms = if (watchKind.value == WatchKind.VBAND) 3 else 5
+        val maxAlarms = 5
         if (current.size >= maxAlarms) {
             viewModelScope.launch {
                 _messages.emit(getApplication<Application>().getString(R.string.msg_alarms_max))
@@ -875,122 +856,16 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ---- V Band / Nopointer actions (no-op unless the V Band manager is active) ----
-
-    /** Feed V Band history and live measurements into the shared app-side history/live models. */
-    private fun syncVbandHistory(vband: VbandSnapshot) {
-        vband.measurement?.let { m ->
-            m.heartRate?.let { bpm -> if (_heartRateBpm.value != bpm) {
-                _heartRateBpm.value = bpm
-                viewModelScope.launch { appSettings.recordPulse(bpm) }
-            } }
-            m.spo2?.let { _spo2.value = it }
-            val high = m.bpHigh
-            val low = m.bpLow
-            if (high != null && low != null) _bloodPressure.value = high to low
-        }
-        val zone = ZoneId.systemDefault()
-        fun timeOfDay(sec: Long): Int = Instant.ofEpochSecond(sec).atZone(zone).toLocalTime()
-            .let { it.hour * 3600 + it.minute * 60 + it.second }
-        fun minuteOfDay(sec: Long): Int = timeOfDay(sec) / 60
-
-        vband.sleepDay?.let { day ->
-            val key = "${day.rawHex}:${day.records.size}:${day.totalMinutes}"
-            if (key != lastVbandSleepRecord) {
-                lastVbandSleepRecord = key
-                if (day.records.isNotEmpty()) {
-                    val sorted = day.records.sortedBy { it.timeRaw }
-                    val last = sorted.last()
-                    val summary = SleepSummary(
-                        rawHex = day.rawHex,
-                        year = day.year,
-                        month = day.month,
-                        day = day.day,
-                        startMinutes = minuteOfDay(sorted.first().timeRaw),
-                        // Shared summary has no REM bucket; fold REM into light so the total stays truthful.
-                        lightMinutes = day.lightMinutes + day.remMinutes,
-                        deepMinutes = day.deepMinutes,
-                        endMinutes = (minuteOfDay(last.timeRaw) + last.minutes).coerceAtMost(1439),
-                        awakeMinutes = day.awakeMinutes,
-                    )
-                    viewModelScope.launch { appSettings.recordSleep(summary) }
-                }
-            }
-        }
-
-        vband.healthDay?.let { day ->
-            val key = "${day.rawHex}:${day.records.size}:${day.records.lastOrNull()?.timeRaw}"
-            if (key != lastVbandHealthRecord) {
-                lastVbandHealthRecord = key
-                val date = "%04d-%02d-%02d".format(day.year, day.month, day.day)
-                val hr = day.records.filter { it.heartRate > 0 }
-                    .map { HeartRateSample(timeOfDay(it.timeRaw).toLong(), it.heartRate) }
-                val bp = day.records.filter { it.bpHigh > 0 && it.bpLow > 0 }
-                    .map { BloodPressureSample(timeOfDay(it.timeRaw), it.bpHigh, it.bpLow) }
-                val spo2 = day.records.filter { it.spo2 in 50..100 }
-                    .map { timeOfDay(it.timeRaw) to it.spo2 }
-                if (hr.isNotEmpty() || bp.isNotEmpty() || spo2.isNotEmpty()) {
-                    viewModelScope.launch {
-                        if (hr.isNotEmpty()) appSettings.recordHeartRate(date, hr)
-                        if (bp.isNotEmpty()) appSettings.recordBloodPressure(date, bp)
-                        spo2.forEach { (time, value) -> appSettings.recordSpo2(date, time, value) }
-                    }
-                }
-                hr.lastOrNull()?.let { _heartRateBpm.value = it.bpm }
-                bp.lastOrNull()?.let { _bloodPressure.value = it.systolic to it.diastolic }
-                spo2.lastOrNull()?.let { _spo2.value = it.second }
-            }
-        }
-    }
-
-    private fun launchVband(block: suspend () -> CommandOutcome) {
-        viewModelScope.launch {
-            if (watchKind.value != WatchKind.VBAND) return@launch
-            val outcome = runCatching { block() }
-                .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
-            _messages.emit(describe(outcome, "Сохранено"))
-        }
-    }
-
-    fun vbandWriteNotificationSettings(settings: VbandNotificationSettings) =
-        launchVband { container.npWatch.writeNotificationSettings(settings) }
-
-    fun vbandWriteReminders(reminders: VbandReminders) =
-        launchVband { container.npWatch.writeReminders(reminders) }
-
-    fun vbandWriteAlarms(alarms: List<VbandAlarm>) =
-        launchVband { container.npWatch.writeAlarmsVband(alarms) }
-
-    fun vbandSetAlarmName(index: Int, name: String) =
-        launchVband { container.npWatch.setAlarmName(index, name) }
-
-    fun vbandStartMeasurement(type: Int, start: Boolean) {
-        viewModelScope.launch {
-            if (watchKind.value != WatchKind.VBAND) return@launch
-            val outcome = runCatching {
-                if (type == 5) container.npWatch.startTempMeasurement(start)
-                else container.npWatch.startMeasurement(type, start)
-            }.getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
-            if (!outcome.isSuccess) _messages.emit(describe(outcome, ""))
-        }
-    }
-
-    fun vbandSelectDial(index: Int) = launchVband { container.npWatch.writeDialIndex(index) }
-
-    private val _dialUpload = MutableStateFlow<Pair<Int, Int>?>(null)
-    val dialUpload: StateFlow<Pair<Int, Int>?> = _dialUpload.asStateFlow()
-
     private val _faceUpload = MutableStateFlow<Pair<Int, Int>?>(null)
     val faceUpload: StateFlow<Pair<Int, Int>?> = _faceUpload.asStateFlow()
 
     /** HryFine DIY-фон: ARGB-пиксели width×height, кодирование и OTA внутри менеджера. */
     fun hryUploadFace(pixels: IntArray, width: Int, height: Int, layout: HryFaceLayout? = null) {
-        if (watchKind.value != WatchKind.HRYFINE) return
         if (_faceUpload.value != null) return
         _faceUpload.value = 0 to 1
         viewModelScope.launch {
             val outcome = runCatching {
-                container.hryWatch.uploadCustomFace(pixels, width, height, { sent, total ->
+                watch.uploadCustomFace(pixels, width, height, { sent, total ->
                     _faceUpload.value = sent to total
                 }, layout)
             }.getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
@@ -1001,77 +876,11 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Готовый циферблат из галереи: фон из ресурсов + его раскладка времени. */
     fun hryUploadPreset(preset: HryFacePreset) {
-        if (watchKind.value != WatchKind.HRYFINE) return
         val (width, height) = com.openwatch.protocol.HryFace.screenSize(features.value)
         val pixels = runCatching {
             com.openwatch.app.ui.loadDrawablePixels(getApplication(), preset.backgroundRes, width, height)
         }.getOrNull() ?: return
         hryUploadFace(pixels, width, height, preset.layout)
-    }
-
-    /** Загрузить свой фон циферблата: готовый RGB565 LE width×height. */
-    fun vbandUploadDial(rgb565: ByteArray) {
-        if (watchKind.value != WatchKind.VBAND) return
-        if (_dialUpload.value != null) return
-        _dialUpload.value = 0 to com.openwatch.protocol.NpDialTransfer.chunkCount(rgb565.size)
-        viewModelScope.launch {
-            val outcome = runCatching {
-                container.npWatch.uploadDialImage(rgb565) { sent, total -> _dialUpload.value = sent to total }
-            }.getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
-            _dialUpload.value = null
-            _messages.emit(describe(outcome, "Циферблат загружен"))
-        }
-    }
-
-    fun vbandSetDisconnectReminder(enabled: Boolean) =
-        launchVband { container.npWatch.setDisconnectReminder(enabled) }
-
-    fun vbandSetTemperatureMonitoring(enabled: Boolean, intervalMinutes: Int) =
-        launchVband { container.npWatch.setTemperatureMonitoring(enabled, intervalMinutes) }
-
-    fun vbandSetDialStyle(style: Int, dateSwitch: Boolean) =
-        launchVband { container.npWatch.setDialStyle(style, dateSwitch) }
-
-    fun vbandSetUnits(metric: Boolean) {
-        viewModelScope.launch {
-            val outcome = runCatching { container.npWatch.setUnits(metric) }
-                .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
-            if (outcome.isSuccess) appSettings.setMetricUnits(metric)
-            _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.units_saved)))
-        }
-    }
-
-    fun vbandApplyProfile(sex: Int, age: Int, heightCm: Int, weightKg: Int, goalSteps: Int) {
-        viewModelScope.launch {
-            if (watchKind.value != WatchKind.VBAND) return@launch
-            val first = runCatching { container.npWatch.setProfile(sex, age, heightCm, weightKg) }
-                .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
-            if (!first.isSuccess) {
-                _messages.emit(describe(first, ""))
-                return@launch
-            }
-            val second = runCatching { container.npWatch.setStepGoal(goalSteps) }
-                .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
-            if (second.isSuccess) appSettings.setStepGoal(goalSteps)
-            _messages.emit(describe(second, "Сохранено"))
-        }
-    }
-
-    fun vbandSendNotification(type: Int, text: String) {
-        viewModelScope.launch {
-            if (watchKind.value != WatchKind.VBAND) return@launch
-            val outcome = runCatching { container.npWatch.pushNotification(type, text) }
-                .getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
-            val phase = when (outcome) {
-                is CommandOutcome.Data -> "ACK + data"
-                is CommandOutcome.Acked -> "ACK"
-                CommandOutcome.Timeout -> "timeout"
-                CommandOutcome.NotConnected -> "not connected"
-                is CommandOutcome.Failed -> "failed: ${outcome.message}"
-            }
-            NotificationInsights.noteResult("com.openwatch.app.test", type, text, phase)
-            _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.msg_notification_sent)))
-        }
     }
 
     private fun describe(outcome: CommandOutcome, successText: String): String {

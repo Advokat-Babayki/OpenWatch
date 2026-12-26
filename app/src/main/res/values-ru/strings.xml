@@ -232,7 +232,6 @@
     <string name="add_contact">Добавить контакт</string>
     <string name="contact_name">Имя</string>
     <string name="contact_phone">Телефон</string>
-    <string name="contacts_sync_unsupported">Прошивка V Band U77Plus не принимает контакты (нет ответа на 0x66).</string>
     <string name="sync_contacts">Синхронизировать на часы</string>
     <string name="contacts_saved">Контакт сохранён</string>
     <string name="contacts_synced">Контакты синхронизированы на часы</string>

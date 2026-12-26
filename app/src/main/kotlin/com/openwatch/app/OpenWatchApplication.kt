@@ -168,9 +168,7 @@ class OpenWatchApplication : Application() {
 class AppContainer(application: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val settings = SettingsStore(application, scope)
-    val hryWatch = com.openwatch.bluetooth.WatchConnectionManager(application, scope)
-    val npWatch = com.openwatch.bluetooth.NpWatchConnectionManager(application, scope)
-    val watch = com.openwatch.bluetooth.SwitchWatchDevice(hryWatch, npWatch, scope)
+    val watch = com.openwatch.bluetooth.WatchConnectionManager(application, scope)
     val weather = WeatherSyncManager(application, scope, settings, watch)
     val scanner = com.openwatch.bluetooth.WatchScanner(application)
 
@@ -184,8 +182,6 @@ class AppContainer(application: Application) {
                 FileLog.append("${entry.direction} ${entry.label} ${entry.hex}".trim())
             }
         }
-        // До создания UI (например, после процесса из уведомления) активный протокол берём из настроек.
-        scope.launch { watch.select(settings.awaitSettings().watchKind) }
     }
 
     fun clearLogs() {

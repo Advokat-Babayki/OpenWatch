@@ -597,3 +597,26 @@ adb install -r dist/OpenWatch-0.1.0-debug.apk
   радуга. `HryFacePresets` обновлён (24 записи), тест проверяет границы панели.
 - Версия 2.4.0 (`versionCode=13`): JVM-тесты — 123 теста, 0 падений; APK
   `dist/OpenWatch-2.4.0-debug.apk`; живая проверка — за владельцем.
+
+### 2026-12-26. v2.5.0: V Band / Nopointer удалён из приложения
+
+- По решению владельца 26.12.2026 вторые часы (V Band / Nopointer, U77Plus) полностью
+  вырезаны из приложения; остался только функционал HryFine (Watch 10 Pro Max) и
+  наработки 2.4.0 (галерея из 24 циферблатов, раскладка 140×100, CRC групп OTA).
+- Удалены файлы: `protocol/.../np/NpCodec.kt`, `NpDialTransfer.kt`, тесты `NpCodecTest`,
+  `NpDialTransferTest`, `core/VbandModels.kt`, `bluetooth/NpBleTransport.kt`,
+  `NpWatchConnectionManager.kt`, `SwitchWatchDevice.kt`, `app/ui/VbandScreens.kt`.
+- Из `WatchViewModel`, `OpenWatchRoot`, `SettingsStore`, `OpenWatchApplication`,
+  `WatchScanner`, `ScanSheet`, `ContactsScreen`, `Models.kt`, `WatchData.kt` убраны выбор
+  модели, V Band-действия, экран настроек, распознавание `6E40FC00`/`U77*`, источник
+  V Band-истории, `WatchKind`, лишние строки ресурсов; `loadImagePixels` и
+  `loadDrawablePixels` перенесены в `SettingsScreen.kt`. UI всегда открывает настройки
+  HryFine; `hryUploadFace`/`hryUploadPreset` работают через `WatchConnectionManager`.
+- JVM-тесты `:core:test :protocol:test :app:testDebugUnitTest` — 91 тест
+  (16 core + 74 protocol + 1 app), 0 падений; `:app:assembleDebug` успешен. Версия 2.5.0
+  (`versionCode=14`), `dist/OpenWatch-2.5.0-debug.apk` (18 464 277 байт, SHA-256
+  `75967a6d8f5d7a68c9291e6939a997f83039168979da93345a18d2d94fb13cf8`) установлен на KM4
+  (`adb install -r`, хэш совпал с `base.apk`), приложение запускается без падений.
+- Обновлены README, limitations, V2_FEATURES, architecture, protocol-research, testing,
+  ROADMAP. Не проверено живьём на Watch 10 Pro Max (часы не подключены): загрузка
+  циферблатов и визуальная проверка раскладки 2.4.0/2.5.0.

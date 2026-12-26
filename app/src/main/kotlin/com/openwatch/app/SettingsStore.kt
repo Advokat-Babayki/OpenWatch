@@ -76,7 +76,6 @@ data class AppSettings(
     val autoConnect: Boolean = true,
     val lastAddress: String? = null,
     val lastName: String? = null,
-    val watchKind: com.openwatch.core.WatchKind = com.openwatch.core.WatchKind.HRYFINE,
     val notificationsEnabled: Boolean = false,
     val noDuplicateNotifications: Boolean = true,
     val disabledPackages: Set<String> = emptySet(),
@@ -102,7 +101,6 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
         val AUTO_CONNECT = booleanPreferencesKey("auto_connect")
         val LAST_ADDRESS = stringPreferencesKey("last_address")
         val LAST_NAME = stringPreferencesKey("last_name")
-        val WATCH_KIND = stringPreferencesKey("watch_kind")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val NO_DUPLICATE_NOTIFICATIONS = booleanPreferencesKey("no_duplicate_notifications")
         val DISABLED_PACKAGES = stringSetPreferencesKey("disabled_packages")
@@ -130,9 +128,6 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             autoConnect = preferences[Keys.AUTO_CONNECT] ?: true,
             lastAddress = preferences[Keys.LAST_ADDRESS],
             lastName = preferences[Keys.LAST_NAME],
-            watchKind = runCatching {
-                com.openwatch.core.WatchKind.valueOf(preferences[Keys.WATCH_KIND] ?: "")
-            }.getOrDefault(com.openwatch.core.WatchKind.HRYFINE),
             notificationsEnabled = preferences[Keys.NOTIFICATIONS_ENABLED] ?: false,
             noDuplicateNotifications = preferences[Keys.NO_DUPLICATE_NOTIFICATIONS] ?: true,
             disabledPackages = preferences[Keys.DISABLED_PACKAGES] ?: emptySet(),
@@ -164,10 +159,6 @@ class SettingsStore(context: Context, scope: CoroutineScope) {
             it[Keys.LAST_ADDRESS] = address
             if (name != null) it[Keys.LAST_NAME] = name
         }
-    }
-
-    suspend fun setWatchKind(kind: com.openwatch.core.WatchKind) {
-        dataStore.edit { it[Keys.WATCH_KIND] = kind.name }
     }
 
     suspend fun setAutoConnect(enabled: Boolean) {

@@ -602,3 +602,5 @@ color=65535, aboveTime=4, belowTime=1, backgroundUpdate=2.
   `OTAUtils.sendData` CRC-8 группы (`02`) считается заново на каждой группе, а CRC
   файла (`03`) — накопительно по всему файлу; OpenWatch 2.2.1 слал накопительный CRC
   и для группы. Исправлено в 2.2.2 (`HryOta.groupCrcs`, тест в `HryParsersTest`).
+- В 2.5.0 поддержка V Band / Nopointer полностью удалена из приложения; остался только
+  HryFine (DIY-фон и галерея из 24 циферблатов), JVM-тестов 91 (core + protocol + app).

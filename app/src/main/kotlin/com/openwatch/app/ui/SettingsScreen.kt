@@ -1,6 +1,9 @@
 package com.openwatch.app.ui
 
 import android.app.TimePickerDialog
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1018,4 +1021,37 @@ private fun ProfileEditor(
             Text(stringResource(R.string.save))
         }
     }
+}
+
+/** Центрированный кроп под пропорции экрана часов. */
+internal fun loadImagePixels(context: Context, uri: Uri, width: Int, height: Int): IntArray {
+    val src = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+        ?: error("Не удалось открыть картинку")
+    return cropScalePixels(src, width, height)
+}
+
+/** То же для готового циферблата из ресурсов приложения. */
+internal fun loadDrawablePixels(context: Context, resId: Int, width: Int, height: Int): IntArray {
+    val src = BitmapFactory.decodeResource(context.resources, resId)
+        ?: error("Не удалось открыть картинку")
+    return cropScalePixels(src, width, height)
+}
+
+private fun cropScalePixels(src: Bitmap, width: Int, height: Int): IntArray {
+    val targetRatio = width.toFloat() / height.toFloat()
+    val srcRatio = src.width.toFloat() / src.height.toFloat()
+    val cropW: Int
+    val cropH: Int
+    if (srcRatio > targetRatio) {
+        cropH = src.height
+        cropW = (src.height * targetRatio).toInt().coerceAtLeast(1)
+    } else {
+        cropW = src.width
+        cropH = (src.width / targetRatio).toInt().coerceAtLeast(1)
+    }
+    val cropped = Bitmap.createBitmap(src, (src.width - cropW) / 2, (src.height - cropH) / 2, cropW, cropH)
+    val scaled = Bitmap.createScaledBitmap(cropped, width, height, true)
+    val pixels = IntArray(width * height)
+    scaled.getPixels(pixels, 0, width, 0, 0, width, height)
+    return pixels
 }

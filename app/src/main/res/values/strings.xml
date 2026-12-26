@@ -232,7 +232,6 @@
     <string name="add_contact">Add contact</string>
     <string name="contact_name">Name</string>
     <string name="contact_phone">Phone</string>
-    <string name="contacts_sync_unsupported">V Band U77Plus firmware does not accept contacts (no reply to 0x66).</string>
     <string name="sync_contacts">Sync to watch</string>
     <string name="contacts_saved">Contact saved</string>
     <string name="contacts_synced">Contacts synced to watch</string>
