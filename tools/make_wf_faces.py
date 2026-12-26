@@ -8,6 +8,7 @@
 
 Запуск: python3 tools/make_wf_faces.py  (нужен Pillow; шрифты DejaVu).
 """
+import math
 import os
 import struct
 import sys
@@ -129,20 +130,23 @@ def par_alpha(rgba, w, h):
 
 
 def par_alpha_tiled(rgba, w, h, tile=30):
-    """Alpha-PAR с тайлами по 30 px (как у магазинных стрелок: в шапке tile=30)."""
-    cols = (w + tile - 1) // tile
-    rows = (h + tile - 1) // tile
+    """Alpha-PAR в блоках (tile+1)×(tile+1): у магазинных стрелок блок 31×31 при tile=30."""
+    ts = tile + 1
+    cols = (w + ts - 1) // ts
+    rows = (h + ts - 1) // ts
     tiles = []
     for ty in range(rows):
         for tx in range(cols):
-            x0, y0 = tx * tile, ty * tile
-            x1, y1 = min(x0 + tile, w), min(y0 + tile, h)
-            out = bytearray()
             line = []
-            for y in range(y0, y1):
-                for x in range(x0, x1):
-                    p = rgba[y * w + x]
-                    line.append(((p >> 24) & 255, px565(p)))
+            for yy in range(ts):
+                for xx in range(ts):
+                    x, y = tx * ts + xx, ty * ts + yy
+                    if x < w and y < h:
+                        p = rgba[y * w + x]
+                        line.append(((p >> 24) & 255, px565(p)))
+                    else:
+                        line.append((0, 0))
+            out = bytearray()
             i = 0
             while i < len(line):
                 j = i + 1
@@ -162,6 +166,7 @@ def par_alpha_tiled(rgba, w, h, tile=30):
     for t in tiles:
         out += t
     return bytes(out)
+
 
 def build_wf(code_hex, records, images):
     """records: список (type, id, frames, x, y, extra8, image_index)."""
@@ -247,70 +252,148 @@ def draw_hand(length, thick, tail, color_hex, tip=None):
     return img_to_rgba(im), w, h, (tail, cy)
 
 
-# ---------------------------------------------------------------- лицо 1: стрелки
-def face_arrows():
+def vgrad(top, bottom):
     img = Image.new("RGB", (W, H))
     px = img.load()
     for y in range(H):
+        t = y / (H - 1)
+        px_row = tuple(int(top[k] + (bottom[k] - top[k]) * t) for k in range(3))
         for x in range(W):
-            t = y / (H - 1)
-            px[x, y] = (int(12 + 26 * t), int(18 + 44 * t), int(38 + 80 * t))
+            px[x, y] = px_row
+    return img
+
+
+def shift_preview(img):
+    small = quantize256(img, 138, 169)
+    return [img_to_rgba(small), 138, 169]
+
+
+# ---------------------------------------------------------------- стрелочные
+def face_analog(code, top, bottom, ring, tick, hands, ticks=True, hub=None):
+    """Стрелочное лицо: фон с ободком и делениями + 3 стрелки (alpha, тайлы 31)."""
+    img = vgrad(top, bottom)
     dr = ImageDraw.Draw(img)
     cx, cy = W // 2, H // 2
-    dr.ellipse((cx - 112, cy - 112, cx + 112, cy + 112), outline=(120, 170, 255), width=2)
-    for k in range(12):
-        import math
-        a = math.radians(k * 30 - 90)
-        r1, r2 = (100, 112) if k % 3 == 0 else (106, 112)
-        dr.line((cx + r1 * math.cos(a), cy + r1 * math.sin(a),
-                 cx + r2 * math.cos(a), cy + r2 * math.sin(a)), fill=(200, 225, 255), width=2 if k % 3 == 0 else 1)
+    dr.ellipse((cx - 112, cy - 112, cx + 112, cy + 112), outline=ring, width=2)
+    if ticks:
+        for k in range(12):
+            a = math.radians(k * 30 - 90)
+            r1, r2 = (100, 112) if k % 3 == 0 else (106, 112)
+            dr.line((cx + r1 * math.cos(a), cy + r1 * math.sin(a),
+                     cx + r2 * math.cos(a), cy + r2 * math.sin(a)),
+                    fill=tick, width=2 if k % 3 == 0 else 1)
+    if hub:
+        dr.ellipse((cx - 6, cy - 6, cx + 6, cy + 6), fill=hub)
     bg = img_to_rgba(img)
 
-    hour = draw_hand(66, 12, 8, (245, 248, 255, 255))
-    minute = draw_hand(96, 8, 8, (180, 215, 255, 255))
-    second = draw_hand(112, 3, 18, (255, 80, 90, 255))
+    hs = [draw_hand(66, hands[0][1], 8, hands[0][0]),
+          draw_hand(96, hands[1][1], 8, hands[1][0]),
+          draw_hand(112, hands[2][1], 18, hands[2][0])]
+    images = [par_palette(bg, W, H)]
+    for h in hs:
+        images.append(par_alpha_tiled(h[0], h[1], h[2]))
+    pv = shift_preview(img)
+    images.append(par_palette(pv[0], pv[1], pv[2]))
+    recs = [(2, 0x10, 1, 120, 149, bytes(8), 0)]
+    for i, (hid, h) in enumerate(((0x05, hs[0]), (0x06, hs[1]), (0x07, hs[2]))):
+        recs.append((1, hid, 1, 120, 149,
+                     struct.pack("<HH", h[3][0], h[3][1]) + struct.pack("<I", 900), i + 1))
+    recs.append((2, 0x11, 1, 160, 192, bytes(8), 4))
 
-    cnt = 1  # счётчик экземпляров для каждого изображения
-    images = [par_palette(bg, W, H),
-              par_alpha_tiled(hour[0], hour[1], hour[2]),
-              par_alpha_tiled(minute[0], minute[1], minute[2]),
-              par_alpha_tiled(second[0], second[1], second[2]),
-              par_palette(img_to_rgba(quantize256(img, 138, 169)), 138, 169)]
-    recs = [
-        (2, 0x10, 1, 120, 149, bytes(8), 0),
-        (1, 0x05, 1, 120, 149, struct.pack("<HH", hour[3][0], hour[3][1]) + struct.pack("<I", 900), 1),
-        (1, 0x06, 1, 120, 149, struct.pack("<HH", minute[3][0], minute[3][1]) + struct.pack("<I", 900), 2),
-        (1, 0x07, 1, 120, 149, struct.pack("<HH", second[3][0], second[3][1]) + struct.pack("<I", 900), 3),
-        (2, 0x11, 1, 160, 192, bytes(8), 4),
-    ]
-    return build_wf("000001010000F001", recs, images), img
+    # превью со стрелками на 10:10
+    prev = img.convert("RGBA")
+    for h, ang in zip(hs, (305, 60, 30)):
+        layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        im_h = Image.new("RGBA", (h[1], h[2]))
+        im_h.putdata([((c >> 16) & 255, (c >> 8) & 255, c & 255, (c >> 24) & 255) for c in h[0]])
+        layer.alpha_composite(im_h, (120 - h[3][0], 149 - h[3][1]))
+        layer = layer.rotate(-ang, center=(120, 149), resample=Image.BICUBIC)
+        prev.alpha_composite(layer)
+    return build_wf(code, recs, images), prev.convert("RGB")
 
 
-# ---------------------------------------------------------------- лицо 2: цифры
-def face_digits():
-    img = Image.new("RGB", (W, H), (8, 8, 20))
-    dr = ImageDraw.Draw(img)
-    dr.rounded_rectangle((8, 8, W - 8, H - 8), radius=24, outline=(255, 110, 200), width=2)
-    rgb = img_to_rgba(img)
-
-    font = ImageFont.truetype(FONT_BOLD, 104)
-    strip = draw_digit_strip(font, (255, 240, 250, 255), 104, 108)
-    strip_px = strip
-    images = [par_palette(rgb, W, H),
-              par_alpha(strip_px, 104, 1080),
-              par_palette(img_to_rgba(quantize256(img, 138, 169)), 138, 169)]
+# ---------------------------------------------------------------- цифровые
+def face_digital(code, bg_img, font_path, size, fg, frame_w=104, frame_h=108, x=64, y=87):
+    """Цифровое лицо: фон + 4 полосы цифр 0..9 (свой шрифт) + превью."""
+    rgb = img_to_rgba(bg_img)
+    font = ImageFont.truetype(font_path, size)
+    strip = draw_digit_strip(font, fg, frame_w, frame_h)
+    pv = shift_preview(bg_img)
+    images = [par_palette(rgb, W, H), par_alpha(strip, frame_w, frame_h * 10),
+              par_palette(pv[0], pv[1], pv[2])]
     extra = bytes([1, 0, 0, 0, 0, 0, 0, 0])
     recs = [
         (2, 0x10, 1, 120, 149, bytes(8), 0),
-        (4, 0x08, 10, 64, 87, extra, 1),
-        (4, 0x09, 10, 176, 87, extra, 1),
-        (4, 0x0A, 10, 64, 211, extra, 1),
-        (4, 0x0B, 10, 176, 211, extra, 1),
+        (4, 0x08, 10, x, y, extra, 1),
+        (4, 0x09, 10, W - x, y, extra, 1),
+        (4, 0x0A, 10, x, H - y, extra, 1),
+        (4, 0x0B, 10, W - x, H - y, extra, 1),
         (2, 0x11, 1, 160, 192, bytes(8), 2),
     ]
-    return build_wf("000001010000F002", recs, images), img
+    # превью с «10:09»
+    prev = bg_img.convert("RGBA")
+    fr = []
+    for d in range(10):
+        im = Image.new("RGBA", (frame_w, frame_h), (0, 0, 0, 0))
+        ddr = ImageDraw.Draw(im)
+        bbox = ddr.textbbox((0, 0), str(d), font=font)
+        tw_, th_ = bbox[2] - bbox[0], bbox[3] - bbox[1]
+        ddr.text(((frame_w - tw_) / 2 - bbox[0], (frame_h - th_) / 2 - bbox[1]), str(d), font=font, fill=fg)
+        fr.append(im)
+    for r, (dx, dy, dig) in enumerate(((x, y, 1), (W - x, y, 0), (x, H - y, 0), (W - x, H - y, 9))):
+        prev.alpha_composite(fr[dig], (dx - frame_w // 2, dy - frame_h // 2))
+    return build_wf(code, recs, images), prev.convert("RGB")
 
 
+def panel(c1, c2, accent):
+    img = vgrad(c1, c2)
+    dr = ImageDraw.Draw(img)
+    dr.rounded_rectangle((8, 8, W - 8, H - 8), radius=24, outline=accent, width=2)
+    return img
+
+
+def build_all():
+    out = {}
+    hands_white = [((245, 248, 255, 255), 12), ((180, 215, 255, 255), 8), ((255, 80, 90, 255), 3)]
+    specs = [
+        ("wf_arrows", "000001010000F001",
+         lambda: face_analog("000001010000F001", (12, 18, 38), (38, 62, 118), (120, 170, 255),
+                             (200, 225, 255), hands_white, hub=(220, 235, 255))),
+        ("wf_analog_emerald", "000001010000F011",
+         lambda: face_analog("000001010000F011", (6, 26, 20), (10, 66, 48), (110, 230, 170),
+                             (170, 245, 210), [((235, 255, 245, 255), 12), ((150, 240, 190, 255), 8),
+                                               ((255, 220, 120, 255), 3)], hub=(200, 255, 225))),
+        ("wf_analog_sunset", "000001010000F012",
+         lambda: face_analog("000001010000F012", (48, 18, 34), (150, 70, 30), (255, 190, 120),
+                             (255, 215, 160), [((255, 248, 235, 255), 12), ((255, 205, 150, 255), 8),
+                                               ((255, 90, 70, 255), 3)], hub=(255, 230, 190))),
+        ("wf_analog_neon", "000001010000F013",
+         lambda: face_analog("000001010000F013", (6, 4, 18), (34, 6, 48), (255, 70, 220),
+                             (90, 240, 255), [((240, 250, 255, 255), 10), ((90, 240, 255, 255), 6),
+                                              ((255, 70, 220, 255), 3)], hub=(90, 240, 255))),
+    ]
+    for name, code, fn in specs:
+        data, prev = fn()
+        out[name] = (data, prev, 5)
+
+    fonts = [
+        ("wf_digits", FONT_BOLD, 104, (255, 240, 250, 255), (8, 8, 20), (255, 110, 200), "panel"),
+        ("wf_digits_classic", FONT_SERIF_BOLD, 100, (250, 240, 215, 255), (18, 18, 26), (200, 170, 90), "panel"),
+        ("wf_digits_retro", FONT_BOLD, 96, (60, 40, 20, 255), (235, 190, 70), (120, 70, 20), "panel"),
+        ("wf_digits_mint", FONT_BOLD, 108, (120, 255, 210, 255), (6, 20, 18), (60, 220, 180), "panel"),
+        ("wf_digits_violet", FONT_SERIF_BOLD, 104, (245, 240, 255, 255), (28, 16, 52), (180, 150, 255), "panel"),
+    ]
+    for name, font, size, fg, c1, accent, _ in fonts:
+        bg = panel(c1, tuple(min(255, x + 26) for x in c1), accent)
+        code = {"wf_digits": "000001010000F002", "wf_digits_classic": "000001010000F021",
+                "wf_digits_retro": "000001010000F022", "wf_digits_mint": "000001010000F023",
+                "wf_digits_violet": "000001010000F024"}[name]
+        data, prev = face_digital(code, bg, font, size, fg)
+        out[name] = (data, prev, 6)
+    return out
+
+
+FONT_SERIF_BOLD = "/home/UserLLM/.local/chromium-libs/usr/share/fonts/truetype/dejavu/DejaVuSerif-Bold.ttf"
 def selfcheck(data, n_records):
     """Дешёвая проверка контейнера: шапка, число записей, картинка фона на месте."""
     assert data[:2] == b"WF" and struct.unpack_from("<H", data, 2)[0] == 0x03FC
@@ -325,19 +408,17 @@ def selfcheck(data, n_records):
     assert len(data) <= 53248, "файл больше лимита часов (53248 байт)"
 
 
-FACES = {"wf_arrows": face_arrows, "wf_digits": face_digits}
 
 
 def main():
     os.makedirs(OUT_BIN, exist_ok=True)
     os.makedirs(OUT_PNG, exist_ok=True)
-    for name, fn in FACES.items():
-        data, preview = fn()
-        n_records = 5 if name == "wf_arrows" else 6
-        selfcheck(data, n_records)
+    faces = build_all()
+    for name, (data, prev, nrec) in faces.items():
+        selfcheck(data, nrec)
         with open(os.path.join(OUT_BIN, name + ".bin"), "wb") as fh:
             fh.write(data)
-        preview.resize((240, 298)).save(os.path.join(OUT_PNG, name + "_preview.png"))
+        prev.resize((240, 298)).save(os.path.join(OUT_PNG, name + "_preview.png"))
         print(name, len(data), "bytes")
 
 

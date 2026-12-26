@@ -250,6 +250,13 @@
     <string name="face_section">Watch face</string>
     <string name="face_loading">Uploading face: %1$d / %2$d</string>
     <string name="face_presets">Ready-made faces</string>
+    <string name="face_wf_emerald">Emerald</string>
+    <string name="face_wf_sunset">Sunset</string>
+    <string name="face_wf_neon">Neon hands</string>
+    <string name="face_wf_classic">Classic</string>
+    <string name="face_wf_retro">Retro</string>
+    <string name="face_wf_mint">Mint</string>
+    <string name="face_wf_violet">Violet</string>
     <string name="face_wf_uploaded">Watch face installed</string>
     <string name="face_wf_section">Like from the store (hands and fonts)</string>
     <string name="face_wf_arrows">Hands</string>

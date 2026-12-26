@@ -250,6 +250,13 @@
     <string name="face_section">Циферблат</string>
     <string name="face_loading">Загрузка циферблата: %1$d / %2$d</string>
     <string name="face_presets">Готовые циферблаты</string>
+    <string name="face_wf_emerald">Изумруд</string>
+    <string name="face_wf_sunset">Закат</string>
+    <string name="face_wf_neon">Неон-стрелки</string>
+    <string name="face_wf_classic">Классика</string>
+    <string name="face_wf_retro">Ретро</string>
+    <string name="face_wf_mint">Мята</string>
+    <string name="face_wf_violet">Фиолет</string>
     <string name="face_wf_uploaded">Циферблат установлен</string>
     <string name="face_wf_section">Как из магазина (стрелки и свои шрифты)</string>
     <string name="face_wf_arrows">Стрелки</string>
