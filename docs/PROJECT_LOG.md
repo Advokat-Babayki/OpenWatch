@@ -763,3 +763,12 @@ adb install -r dist/OpenWatch-0.1.0-debug.apk
   сразу после обнаружения сервисов) и «Сброс» (`0D/00`). Задача передана Горн: с ноутбука
   (BlueZ) отправить `13/02 01` = `DF 00 06 FD 13 01 02 00 01 01`, дождаться рекламы в
   режиме загрузчика (`000018A8`), снять CMD 1/CMD 3 и доложить.
+
+### 2026-12-27. v2.8.2: запуск «Спасателя» из adb одной командой
+
+- Горн с телефона: GATT-связь живёт ~6 с, потом `status=8` (таймаут), discovery
+  в основном приложении не доходит; у Спасателя 2.8.1 до отправки `13/02` не доходит.
+- В 2.8.2 MainActivity принимает intent `com.openwatch.app.RESCUE_OTA` с extra `addr`
+  и сразу запускает `RescueBle.start(addr, 0)` (13/02), пишет строки в logcat
+  (`OWRESCUE`) и `openwatch.log`. Запуск: `adb shell am start -a
+  com.openwatch.app.RESCUE_OTA -n com.openwatch.app/.MainActivity --es addr <MAC>`.
