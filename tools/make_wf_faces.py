@@ -127,6 +127,42 @@ def par_alpha(rgba, w, h):
     return bytes(out)
 
 
+
+def par_alpha_tiled(rgba, w, h, tile=30):
+    """Alpha-PAR с тайлами по 30 px (как у магазинных стрелок: в шапке tile=30)."""
+    cols = (w + tile - 1) // tile
+    rows = (h + tile - 1) // tile
+    tiles = []
+    for ty in range(rows):
+        for tx in range(cols):
+            x0, y0 = tx * tile, ty * tile
+            x1, y1 = min(x0 + tile, w), min(y0 + tile, h)
+            out = bytearray()
+            line = []
+            for y in range(y0, y1):
+                for x in range(x0, x1):
+                    p = rgba[y * w + x]
+                    line.append(((p >> 24) & 255, px565(p)))
+            i = 0
+            while i < len(line):
+                j = i + 1
+                while j < len(line) and line[j] == line[i] and j - i < 63:
+                    j += 1
+                a, c = line[i]
+                out.append(0x80 | (j - i))
+                out.append(a)
+                out += struct.pack("<H", c)
+                i = j
+            tiles.append(bytes(out))
+    tw, avg, deltas = _table(tiles)
+    out = bytearray(b"PA" + bytes([0, 1]) + struct.pack("<HH", w, h) + bytes([tile, tw]) +
+                    struct.pack("<H", avg) + struct.pack("<I", 0))
+    for dl in deltas:
+        out += int(dl).to_bytes(tw, "little", signed=True)
+    for t in tiles:
+        out += t
+    return bytes(out)
+
 def build_wf(code_hex, records, images):
     """records: список (type, id, frames, x, y, extra8, image_index)."""
     code = bytes.fromhex(code_hex)
@@ -236,9 +272,9 @@ def face_arrows():
 
     cnt = 1  # счётчик экземпляров для каждого изображения
     images = [par_palette(bg, W, H),
-              par_alpha(hour[0], hour[1], hour[2]),
-              par_alpha(minute[0], minute[1], minute[2]),
-              par_alpha(second[0], second[1], second[2]),
+              par_alpha_tiled(hour[0], hour[1], hour[2]),
+              par_alpha_tiled(minute[0], minute[1], minute[2]),
+              par_alpha_tiled(second[0], second[1], second[2]),
               par_palette(img_to_rgba(quantize256(img, 138, 169)), 138, 169)]
     recs = [
         (2, 0x10, 1, 120, 149, bytes(8), 0),
