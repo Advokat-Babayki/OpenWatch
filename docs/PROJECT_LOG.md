@@ -687,5 +687,9 @@ adb install -r dist/OpenWatch-0.1.0-debug.apk
 - `WatchConnectionManager.uploadWfFace`: OTA `main=5 second=1` (`HryOta.MAIN_FACE`),
   после успеха — `readWatchFaces()`. `WatchViewModel.hryUploadWf`, галерея
   «Как из магазина» в настройках (`WfFacePresets`, assets `wf/`).
-- Версия 2.7.0 (`versionCode=18`): JVM-тесты, APK `dist/OpenWatch-2.7.0-debug.apk`;
-  живая проверка — за владельцем.
+- Версия 2.7.0 (`versionCode=18`): JVM-тесты 93/93, APK
+  `dist/OpenWatch-2.7.0-debug.apk` (18 561 537 байт, SHA-256
+  `a6bf5ad3467f51609c40e98fceebe4e24161d32f6a544742feb20f473df1c99f`) установлен на KM4
+  (`adb install -r`, `versionName=2.7.0`, `versionCode=18`), `MainActivity` запускается
+  без падений. Живая проверка WF-циферблатов на часах — за владельцем: на момент сборки
+  GATT до Watch 10 Pro Max был закрыт.
