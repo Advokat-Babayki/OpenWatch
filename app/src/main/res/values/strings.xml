@@ -250,6 +250,11 @@
     <string name="face_section">Watch face</string>
     <string name="face_loading">Uploading face: %1$d / %2$d</string>
     <string name="face_presets">Ready-made faces</string>
+    <string name="face_wf_uploaded">Watch face installed</string>
+    <string name="face_wf_section">Like from the store (hands and fonts)</string>
+    <string name="face_wf_arrows">Hands</string>
+    <string name="face_wf_digits">Neon 10:09</string>
+    <string name="face_wf_store">Store sample 10:09</string>
     <string name="face_pick_photo">Custom background: pick a photo</string>
     <string name="face_hint">Tap a ready face or pick a photo (cropped to %1$d×%2$d); before uploading you can choose the block position, color, steps and date. Upload takes 10–30 s, keep the screen on.</string>
     <string name="face_editor_title">Custom face</string>

@@ -250,6 +250,11 @@
     <string name="face_section">Циферблат</string>
     <string name="face_loading">Загрузка циферблата: %1$d / %2$d</string>
     <string name="face_presets">Готовые циферблаты</string>
+    <string name="face_wf_uploaded">Циферблат установлен</string>
+    <string name="face_wf_section">Как из магазина (стрелки и свои шрифты)</string>
+    <string name="face_wf_arrows">Стрелки</string>
+    <string name="face_wf_digits">Неон 10:09</string>
+    <string name="face_wf_store">Образец 10:09</string>
     <string name="face_pick_photo">Свой фон: выбрать фото</string>
     <string name="face_hint">Нажмите на готовый циферблат или выберите фото (обрежется до %1$d×%2$d); перед загрузкой можно выбрать положение блока, цвет, шаги и дату. Загрузка идёт 10–30 с, не выключайте экран.</string>
     <string name="face_editor_title">Свой циферблат</string>

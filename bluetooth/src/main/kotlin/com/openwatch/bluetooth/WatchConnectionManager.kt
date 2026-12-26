@@ -895,6 +895,25 @@ class WatchConnectionManager(
         }
     }
 
+    /** Загрузка циферблата «как из магазина»: WF-файл по OTA main=5 second=1 (как HryFire). */
+    suspend fun uploadWfFace(
+        file: ByteArray,
+        onProgress: (sent: Int, total: Int) -> Unit = { _, _ -> },
+    ): CommandOutcome {
+        if (sessionOrNull() == null) return CommandOutcome.NotConnected
+        handshakeJob?.let { job ->
+            withTimeoutOrNull(20_000) { job.join() }
+            if (job.isActive) job.cancel()
+        }
+        return refreshMutex.withLock {
+            val currentTransport = transport ?: return@withLock CommandOutcome.NotConnected
+            if (_state.value.status != ConnectionStatus.READY) return@withLock CommandOutcome.NotConnected
+            val outcome = transferOtaFile(currentTransport, HryOta.MAIN_FACE, 1, file, onProgress)
+            if (outcome.isSuccess) runCatching { readWatchFaces() }
+            outcome
+        }
+    }
+
     private fun jpegRoundTrip(pixels: IntArray, width: Int, height: Int, quality: Int): IntArray {
         val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
         val bytes = java.io.ByteArrayOutputStream()

@@ -670,3 +670,16 @@ adb install -r dist/OpenWatch-0.1.0-debug.apk
   (18 505 049 байт, SHA-256 `92975e102e230281599be7a63a3ceb3e30e37db63cba188e6b10a06ff908be2c`)
   установлен на KM4 (`adb install -r`, `versionName=2.6.2`, `versionCode=17`),
   `MainActivity` запускается без падений. Живая проверка на часах не выполнялась.
+### 2026-12-26. v2.7.0: циферблаты «как из магазина» (WF-файлы)
+
+- Разобран контейнер магазинных циферблатов (`docs/protocol-research.md` §16.2):
+  `WF 0x03FC`, записи фон/цифры/стрелки/превью, три варианта PAR (палитра, alpha, DIY).
+  Скачаны 8 бесплатных лиц под наш профиль (`rid=16, shape=1, format_id=8`, лимит 53 248).
+- `tools/make_wf_faces.py`: генерирует WF-файлы и превью; самопроверка контейнера.
+  Собраны лица «Стрелки» (3 стрелки) и «Неон 10:09» (4 полосы цифр своим шрифтом),
+  а также магазинный образец 11297 «как есть» для проверки канала.
+- `WatchConnectionManager.uploadWfFace`: OTA `main=5 second=1` (`HryOta.MAIN_FACE`),
+  после успеха — `readWatchFaces()`. `WatchViewModel.hryUploadWf`, галерея
+  «Как из магазина» в настройках (`WfFacePresets`, assets `wf/`).
+- Версия 2.7.0 (`versionCode=18`): JVM-тесты, APK `dist/OpenWatch-2.7.0-debug.apk`;
+  живая проверка — за владельцем.

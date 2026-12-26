@@ -883,6 +883,22 @@ class WatchViewModel(application: Application) : AndroidViewModel(application) {
         hryUploadFace(pixels, width, height, preset.layout)
     }
 
+    /** Циферблат «как из магазина»: готовый WF-файл из assets/wf, загрузка по OTA main=5. */
+    fun hryUploadWf(asset: String) {
+        if (_faceUpload.value != null) return
+        val bytes = runCatching {
+            getApplication<Application>().assets.open("wf/$asset").use { it.readBytes() }
+        }.getOrNull() ?: return
+        _faceUpload.value = 0 to 1
+        viewModelScope.launch {
+            val outcome = runCatching {
+                watch.uploadWfFace(bytes) { sent, total -> _faceUpload.value = sent to total }
+            }.getOrElse { CommandOutcome.Failed(it.message ?: it.javaClass.simpleName) }
+            _faceUpload.value = null
+            _messages.emit(describe(outcome, getApplication<Application>().getString(R.string.face_wf_uploaded)))
+        }
+    }
+
     private fun describe(outcome: CommandOutcome, successText: String): String {
         val app = getApplication<Application>()
         return when (outcome) {
